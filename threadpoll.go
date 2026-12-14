@@ -149,6 +149,9 @@ func (c *controlCore) pollThreadsOnce(ctx context.Context) (int, error) {
 				}
 				res := c.execute(ctx, inv, line, false)
 				executed++
+				if res.reply == "" {
+					continue // faithful silence (np idle)
+				}
 				if _, _, err := c.svc.discord.do(ctx, "POST",
 					"/channels/"+reg.ThreadID+"/messages",
 					map[string]any{"content": truncateRunes(res.reply, 2000)}, ""); err != nil {

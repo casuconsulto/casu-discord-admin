@@ -333,8 +333,14 @@ func TestSlashChatAndNoTokenSubcommand(t *testing.T) {
 	if !names["chat"] || names["token"] {
 		t.Fatalf("slash subs chat=%v token=%v, want chat only", names["chat"], names["token"])
 	}
-	if len(subs) != len(verbTable)-1 {
-		t.Fatalf("slash subs %d != verbs-1 %d (token excluded)", len(subs), len(verbTable)-1)
+	leaf := len(subs) - 1
+	for _, s := range subs {
+		if s["name"] == "ops" {
+			leaf += len(s["options"].([]map[string]any))
+		}
+	}
+	if leaf != len(verbTable)-1 {
+		t.Fatalf("slash leaves %d != verbs-1 %d (token excluded)", leaf, len(verbTable)-1)
 	}
 }
 

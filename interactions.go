@@ -168,6 +168,13 @@ func (c *controlCore) followup(in interaction, inv invoker, input string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	res := c.execute(ctx, inv, input, false)
+	if res.reply == "" && !res.needsConfirm {
+		// faithful silence (np idle): remove the deferred reply.
+		_, _, _ = c.svc.discord.do(ctx, "DELETE",
+			"/webhooks/"+c.cfg.appID+"/"+in.Token+"/messages/@original",
+			nil, "")
+		return
+	}
 	body := map[string]any{"content": truncateRunes(res.reply, 2000)}
 	if res.needsConfirm {
 		body["components"] = []any{map[string]any{
@@ -197,6 +204,20 @@ func slashToKeyword(in interaction) (string, bool, error) {
 		return "", false, fmt.Errorf("unknown command")
 	}
 	sub := in.Data.Options[0]
+	if sub.Name == "ops" {
+		// /tacitus ops <verb>: subcommand group (25-cap, phase 5)
+		if len(sub.Options) == 0 {
+			return "", false, fmt.Errorf("unknown subcommand")
+		}
+		var inner struct {
+			Name    string            `json:"name"`
+			Options []json.RawMessage `json:"options"`
+		}
+		if json.Unmarshal(sub.Options[0], &inner) != nil {
+			return "", false, fmt.Errorf("unknown subcommand")
+		}
+		sub.Name, sub.Options = inner.Name, inner.Options
+	}
 	var verb *verbDef
 	for i := range verbTable {
 		if verbTable[i].slashName == sub.Name {
@@ -245,6 +266,16 @@ func slashToKeyword(in interaction) (string, bool, error) {
 			continue
 		}
 		switch def.typ {
+		case 5: // boolean (np link)
+			var b bool
+			_ = json.Unmarshal(raw, &b)
+			if b {
+				parts = append(parts, def.name)
+			}
+		case 6: // user
+			var id string
+			_ = json.Unmarshal(raw, &id)
+			parts = append(parts, "<@"+id+">")
 		case 7: // channel
 			var id string
 			_ = json.Unmarshal(raw, &id)
@@ -276,6 +307,7 @@ func slashCommandDefs() []map[string]any { return slashCommandDefsWithModels(nil
 // (model.go); nil choices = free string + verb-side validation.
 func slashCommandDefsWithModels(modelChoices []string) []map[string]any {
 	subs := []map[string]any{}
+	opsSubs := []map[string]any{}
 	for _, v := range verbTable {
 		if v.name == "token" {
 			// token presentation is private-thread only; a slash form
@@ -307,8 +339,15 @@ func slashCommandDefsWithModels(modelChoices []string) []map[string]any {
 			}
 			sub["options"] = opts
 		}
-		subs = append(subs, sub)
+		if opsGroup[v.name] {
+			opsSubs = append(opsSubs, sub)
+		} else {
+			subs = append(subs, sub)
+		}
 	}
+	subs = append(subs, map[string]any{
+		"name": "ops", "description": "operator mirror verbs (phase 5)",
+		"type": 2, "options": opsSubs})
 	return []map[string]any{
 		{"name": "tacitus", "description": "keyword config surface (role-gated, audit-logged)",
 			"type": 1, "options": subs},

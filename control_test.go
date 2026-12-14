@@ -250,7 +250,15 @@ func TestSlashToKeyword(t *testing.T) {
 	// (private-thread only by design, phase 3).
 	defs := slashCommandDefs()
 	subs := defs[0]["options"].([]map[string]any)
-	if len(subs) != len(verbTable)-1 {
-		t.Fatalf("slash subs %d != verbs-1 %d", len(subs), len(verbTable)-1)
+	// phase 5: operator verbs nest under /tacitus ops (25-cap);
+	// count leaves: top subs - 1 group + ops children.
+	leaf := len(subs) - 1
+	for _, s := range subs {
+		if s["name"] == "ops" {
+			leaf += len(s["options"].([]map[string]any))
+		}
+	}
+	if leaf != len(verbTable)-1 {
+		t.Fatalf("slash leaves %d != verbs-1 %d", leaf, len(verbTable)-1)
 	}
 }

@@ -34,34 +34,42 @@ const (
 )
 
 type controlConfig struct {
-	guildID       string
-	botLogID      string
-	appID         string
-	publicKeyHex  string
-	gate          string // literal (default) | roles
-	statePath     string
-	gitlogURL     string
-	controlSecret string
-	pollSecs      int
-	bidipoqoURL   string     // phase 2 ask lane (ask.go)
-	bidipoqoToken string     // machine bearer, never the passcode
-	chat          chatConfig // phase 3 dialogue layer (chat.go)
+	guildID         string
+	botLogID        string
+	appID           string
+	publicKeyHex    string
+	gate            string // literal (default) | roles
+	statePath       string
+	gitlogURL       string
+	controlSecret   string
+	pollSecs        int
+	clownSeamURL    string // phase 5 mu seam (§7.1)
+	clownSeamSecret string
+	reminderPath    string
+	npURL           string
+	bidipoqoURL     string     // phase 2 ask lane (ask.go)
+	bidipoqoToken   string     // machine bearer, never the passcode
+	chat            chatConfig // phase 3 dialogue layer (chat.go)
 }
 
 func loadControlConfig() controlConfig {
 	c := controlConfig{
-		guildID:       envOr("CONTROL_GUILD_ID", defaultControlGuildID),
-		botLogID:      envOr("CONTROL_BOT_LOG_ID", defaultBotLogID),
-		appID:         envOr("DISCORD_APP_ID", defaultAppID),
-		publicKeyHex:  strings.TrimSpace(os.Getenv("DISCORD_PUBLIC_KEY")),
-		gate:          envOr("CONTROL_GATE", "literal"),
-		statePath:     envOr("CONTROL_STATE_PATH", "state/control.json"),
-		gitlogURL:     envOr("GITLOG_CONTROL_URL", "http://127.0.0.1:8024/control"),
-		controlSecret: os.Getenv("CONTROL_HMAC_SECRET"),
-		pollSecs:      120,
-		bidipoqoURL:   envOr("BIDIPOQO_URL", "http://127.0.0.1:8004"),
-		bidipoqoToken: os.Getenv("BIDIPOQO_SUBMIT_TOKEN"),
-		chat:          loadChatConfig(),
+		guildID:         envOr("CONTROL_GUILD_ID", defaultControlGuildID),
+		botLogID:        envOr("CONTROL_BOT_LOG_ID", defaultBotLogID),
+		appID:           envOr("DISCORD_APP_ID", defaultAppID),
+		publicKeyHex:    strings.TrimSpace(os.Getenv("DISCORD_PUBLIC_KEY")),
+		gate:            envOr("CONTROL_GATE", "literal"),
+		statePath:       envOr("CONTROL_STATE_PATH", "state/control.json"),
+		gitlogURL:       envOr("GITLOG_CONTROL_URL", "http://127.0.0.1:8024/control"),
+		controlSecret:   os.Getenv("CONTROL_HMAC_SECRET"),
+		pollSecs:        120,
+		clownSeamURL:    envOr("CLOWN_SEAM_URL", "http://127.0.0.1:8025"),
+		clownSeamSecret: os.Getenv("CLOWN_SEAM_SECRET"),
+		reminderPath:    os.Getenv("REMINDER_PATH"),
+		npURL:           envOr("NP_URL", "https://api.casuconsulto.click/player/now"),
+		bidipoqoURL:     envOr("BIDIPOQO_URL", "http://127.0.0.1:8004"),
+		bidipoqoToken:   os.Getenv("BIDIPOQO_SUBMIT_TOKEN"),
+		chat:            loadChatConfig(),
 	}
 	if v := os.Getenv("CONTROL_POLL_SECS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 10 {
@@ -115,6 +123,7 @@ type controlCore struct {
 	mu          sync.Mutex
 	pending     map[string]*pendingConfirm // user|surface -> pending
 	rate        map[string][]time.Time
+	verbCool    map[string]time.Time // per-verb cooldowns (phase 5)
 	state       controlState
 	sigFails    int
 	lastPoll    time.Time
@@ -449,7 +458,7 @@ type execResult struct {
 // execute runs one keyword command. confirmed=true only via the
 // confirm flow. gate + rate + audit wrap every path.
 func (c *controlCore) execute(ctx context.Context, inv invoker, input string, confirmed bool) execResult {
-	input = strings.TrimSpace(input)
+	input = normalizeMirrorInput(input)
 	// token material never reaches audit/logs/echoes; the raw input is
 	// used only to parse and (for the token verb) to verify.
 	auditInput := redactTokenMaterial(input)
@@ -479,7 +488,7 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 		// dialogue layer only in a config thread with chat mode on,
 		// behind the same gate + rate limit as any verb.
 		if inv.surface == "thread" && c.chatModeOn(inv.userID) {
-			if !c.rateOK(inv.userID) {
+			if !c.cooldownExempt(ctx, inv) && !c.rateOK(inv.userID) {
 				c.audit(inv, "chat", auditInput, 429, false)
 				return execResult{reply: "rate limit: 20 commands/min. slow down."}
 			}
@@ -505,20 +514,29 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 		}
 		return execResult{reply: msg + " `help` for the list. nothing executed."}
 	}
-	if !c.rateOK(inv.userID) {
+	// oz dec 14: owner+admin exempt from ALL cooldowns/rate limits.
+	exempt := c.cooldownExempt(ctx, inv)
+	if !exempt && !c.rateOK(inv.userID) {
 		c.audit(inv, verb.name, auditInput, 429, false)
 		return execResult{reply: "rate limit: 20 commands/min. slow down."}
 	}
-	gated, err := c.gateOK(ctx, inv)
-	if err != nil {
-		c.audit(inv, verb.name, auditInput, 502, false)
-		return execResult{reply: "couldn't verify your role (discord error). nothing executed."}
+	if left := c.verbCooldownLeft(inv, verb.name, exempt); left > 0 {
+		c.audit(inv, verb.name, auditInput, 429, false)
+		return execResult{reply: fmt.Sprintf("cooldown — %ds.", left)}
 	}
-	if !gated {
-		c.audit(inv, verb.name, auditInput, 403, false)
-		return execResult{reply: "not for you. config commands need a role at or above mine."}
+	// np/help/commands: anyone on slash (§9.1); thread stays gated.
+	if !(inv.surface == "slash" && anyoneSlash[verb.name]) {
+		gated, err := c.gateOK(ctx, inv)
+		if err != nil {
+			c.audit(inv, verb.name, auditInput, 502, false)
+			return execResult{reply: "couldn't verify your role (discord error). nothing executed."}
+		}
+		if !gated {
+			c.audit(inv, verb.name, auditInput, 403, false)
+			return execResult{reply: "not for you. config commands need a role at or above mine."}
+		}
 	}
-	if verb.destructive && !confirmed {
+	if (verb.destructive || dynamicConfirm(verb.name, rest)) && !confirmed {
 		summary := auditInput
 		c.mu.Lock()
 		c.pending[inv.userID+"|"+inv.surface] = &pendingConfirm{
@@ -720,18 +738,10 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 	switch verb.name {
 	case "help":
 		if len(rest) > 0 {
-			if v, _, ok := lookupVerb(rest); ok {
-				return fmt.Sprintf("`%s` — %s", v.usage, v.desc), 200
-			}
-			return fmt.Sprintf("no verb %q. `help` for the list.", strings.Join(rest, " ")), 400
+			return c.runCommands(ctx, inv, rest)
 		}
-		var b strings.Builder
-		b.WriteString("keyword config verbs:\n")
-		for _, v := range verbTable {
-			fmt.Fprintf(&b, "`%s` — %s\n", v.usage, v.desc)
-		}
-		b.WriteString("destructive verbs ask for `confirm`. everything is audit-logged.")
-		return b.String(), 200
+		return c.overflowReply(ctx, inv, "help.txt", helpText(),
+			"verb list:"), 200
 	case "status":
 		st, err := c.gitlogControl(ctx, nil)
 		feedLine := "feeds: control channel unreachable"
@@ -939,6 +949,33 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 			return "close failed: " + err.Error(), status
 		}
 		return "archived. `/config` reopens with history intact.", 200
+	case "commands":
+		return c.runCommands(ctx, inv, rest)
+	case "plug":
+		return c.runPlug(ctx, inv, rest)
+	case "throttle":
+		return c.runThrottle(ctx, inv, rest)
+	case "remind":
+		return c.runRemind(ctx, inv, rest, input)
+	case "say":
+		return c.runSay(ctx, inv, rest)
+	case "url":
+		return c.runURL(ctx, inv, rest)
+	case "excuse", "success":
+		return c.runFlavorVerb(ctx, inv, verb.name, rest)
+	case "mu":
+		return c.runMu(ctx, inv, rest)
+	case "acl":
+		return c.runACL(ctx, inv, rest)
+	case "poll":
+		return c.runPoll(ctx, inv, rest)
+	case "art":
+		return c.runArt(ctx, inv, rest)
+	case "votes":
+		return c.runVotes(ctx, inv, rest)
+	case "np":
+		link := len(rest) > 0 && strings.ToLower(rest[0]) == "link"
+		return c.npLine(ctx, link), 200 // "" = silence, faithful §5
 	}
 	return "unimplemented verb " + verb.name, 500
 }

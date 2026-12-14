@@ -62,6 +62,7 @@ func main() {
 		}()
 		go control.threadPollLoop()
 		go control.askPollLoop()
+		go control.reminderPollLoop()
 	}
 
 	mux := http.NewServeMux()
@@ -86,11 +87,15 @@ func main() {
 				"chat_model_default":    control.defaultModel(),
 				"packs_cached_at":       control.packsCachedAt(),
 				"token_sessions":        control.tokenSessionCount(),
+				"clown_seam_configured": control.cfg.clownSeamSecret != "",
+				"clown_seam_url":        control.cfg.clownSeamURL,
 			},
 		})
 	})
 	// the one public route (via caddy): signature-verified inside.
 	mux.HandleFunc("POST /interactions", control.handleInteractions)
+	// phase 5 event seam: deploy/test/gitlog/ransom outcomes (§7.2)
+	mux.HandleFunc("POST /v1/event", control.handleEvent)
 	mux.HandleFunc("POST /v1/tools/", func(w http.ResponseWriter, r *http.Request) {
 		body, err := readBody(r)
 		if err != nil {
