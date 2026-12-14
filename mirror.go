@@ -55,8 +55,11 @@ var mirrorVerbs = []verbDef{
 		[]slashOpt{{"action", "add/list/rm", 3, false, []string{"add", "list", "rm"}},
 			{"text", "reminder text, or /regex/ for rm", 3, false, nil}}},
 	{"say", "say <text> | say #channel <text>", "speak as tacitus (confirm cross-channel)", false, "say",
+		// text not slash-required: discord demands required options
+		// first, channel must precede text for keyword reconstruction;
+		// handler validates non-empty.
 		[]slashOpt{{"channel", "target channel (omit = here)", 7, false, nil},
-			{"text", "what to say", 3, true, nil}}},
+			{"text", "what to say", 3, false, nil}}},
 	{"url", "url rand|find <q>|list [q|all]|info <url>", "recorded urls via mu seam; info = title lookup", false, "url",
 		[]slashOpt{{"mode", "rand/find/list/info", 3, false,
 			[]string{"rand", "find", "list", "info"}},

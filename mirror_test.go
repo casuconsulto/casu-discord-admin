@@ -355,3 +355,31 @@ func TestMuAsleepDegrades(t *testing.T) {
 		t.Fatalf("excuse asleep = %q", res.reply)
 	}
 }
+
+func TestSlashRequiredOptionsFirst(t *testing.T) {
+	// discord rejects registration when a required option follows an
+	// optional one (live failure dec 14 phase5 deploy).
+	var walk func(opts []map[string]any, path string)
+	walk = func(opts []map[string]any, path string) {
+		seenOptional := false
+		for _, o := range opts {
+			if o["type"] == 1 || o["type"] == 2 {
+				if sub, ok := o["options"].([]map[string]any); ok {
+					walk(sub, path+"/"+o["name"].(string))
+				}
+				continue
+			}
+			if o["required"] == true && seenOptional {
+				t.Errorf("%s: required %v after optional", path, o["name"])
+			}
+			if o["required"] != true {
+				seenOptional = true
+			}
+		}
+	}
+	for _, d := range slashCommandDefs() {
+		if opts, ok := d["options"].([]map[string]any); ok {
+			walk(opts, d["name"].(string))
+		}
+	}
+}
