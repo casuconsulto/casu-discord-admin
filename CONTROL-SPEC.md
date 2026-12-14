@@ -16,7 +16,9 @@ oz, dec 14 2026 ~11:24–11:26 cst:
 > llm aspect to the configuration dialogue etc. having a reactive
 > admin bot would be kinda cool"
 
-status: spec only, dec 14 2026. spec-means-build: on oz's go this
+status: phase 1 live dec 14 2026 (oz exercised `/tacitus status`);
+phase 2 live dec 14 2026 (ask lane, see phase 2 outcome below);
+phase 3 not started, oz's call. spec-means-build: on oz's go this
 builds phase by phase below, no second ask per phase boundary except
 where an open call is named.
 
@@ -215,6 +217,38 @@ seconds), labeled as such.
 - rate limit: one open ask per user, max text length 2000 chars
   (web cap parity), turn cap tightened for this origin.
 - audit: job id + user + timestamps; ask text truncated in audit.
+
+**phase 2 outcome (built + live dec 14 2026):** spike chose (b).
+`/submit-machine` accepts a dedicated machine bearer token
+(`BIDIPOQO_SUBMIT_TOKEN`, deliberately separate from the ui
+passcode; verified in service code and live: no-auth/bad-token 401,
+machine token 200 on `/status`), and `/status` polls with the same
+token. both services run on the same ec2 box, so no vm bridge was
+built: casu-discord-admin submits over loopback (deploy.sh copies
+the token from the bidipoqo env on the box, mode 600, never
+printed), origin `discord-control`, chain tightened to 3
+turns/1800s (retry at service defaults if a per-origin ceiling
+rejects the tightened request). ack names the job id ("sent to
+tacitus, job bp-…, slow lane"); a 30s poller in the service watches
+chain state (open asks persisted in control state, mode 600,
+posted-chunk progress persisted so replies resume without
+duplicating) and posts the reply headed
+`tacitus (agent, via bidipoqo):` — into the thread when asked
+there, into the asker's own config thread when asked via slash
+(ephemeral ack names it; never the invoking public channel, so the
+framing boundary's gated-only visibility holds). needs-blocks
+surface in-thread as a question once, polling continues; failures
+and a 2h give-up post labeled, never silent. audit:
+`control:ask-submit` / `ask-needs` / `ask-reply`, text truncated
+(audit stores args hashed). proof dec 14: slash readback shows
+`ask` subcommand registered guild-scoped; live round-trip job
+`bp-20261214-193049-47636b` — framed test ask submitted through the
+same endpoint/token/framing, worker answered "the phase 2 ask lane
+works.", the service poller posted the labeled reply into #bot-log
+(clearly labeled proof test; the ask record was seeded into state
+because only a gated human can trigger the verb), `open_asks`
+returned to 0, audit `control:ask-reply` read back. owed: oz's own
+`ask tacitus …` / `/tacitus ask` as the human-trigger proof.
 
 ## phase 3: llm dialogue layer (sketch only)
 
