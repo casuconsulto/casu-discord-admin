@@ -1,0 +1,4 @@
+.env
+*.jsonl
+state/
+casu-discord-admin
