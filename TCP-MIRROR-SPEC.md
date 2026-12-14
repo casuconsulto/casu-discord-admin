@@ -23,6 +23,16 @@ oz, dec 14 2026 ~13:59 cst (persona amendment): mu's ai participant
 like it's from a different reality where language works slightly
 differently."
 
+oz, dec 14 2026 ~14:24 cst (toilet png amendment): toilet/figlet
+banners render png too — color filters and fonts preserved, same
+render pipeline/cache as ansi art (§8.1, §8.2). folded into phase 2.
+
+oz, dec 14 2026 ~14:25 cst (dual surface amendment): keep the
+`:colon` keyword syntax AND slash named params with tab completion.
+one command table for mu + tacitus, shared parser, help generated
+for both surfaces, slash types/choices/autocomplete (art, model,
+channel, role). mu implements in phase 2; tacitus in phase 5 (§8, §9).
+
 status: phase 1 is this spec. nothing here is built by writing it.
 spec-means-build: on oz's go, phases 2–5 build in order, no second
 ask per phase boundary except the open calls in §14. preview/dev
@@ -87,7 +97,7 @@ different powers (help, url, excuse/success) — the shared store in
 | ArithLex (`:arith*`) | — | ✅ encode/decode/stats, live training | exact rational, §6.3 |
 | Circumstantial (`:excuse`, `:success`, `.add`, `:github`) | ✅ emits on real failures/wins; manual verbs in config surface | ✅ manual verbs, `good bot`/`bad bot`, `.add` | shared db, §7 |
 | Barf (`:barf`) | — | ✅ | |
-| Unixfun (`:fortune :cowsay :figlet :toilet*`) | — | ✅ | pure-python render, no shell |
+| Unixfun (`:fortune :cowsay :figlet :toilet*`) | — | ✅ | pure-python render, no shell; toilet banners png by default (oz 14:24) |
 | SocialEyes (triggers) | — | ✅ | exact trigger table, §8.3 |
 | Voteage (`user++`, `:score`) | — | ✅ karma | |
 | Regices (`s///`, `tr///`, `m//`) | — | ✅ `s///` + `tr///` on recent visible messages only | `m//` log search **not ported** — logger/explorer out of scope (oz) |
@@ -517,9 +527,22 @@ embeds already do that job.
 
 ## 8. mu clown surface (verbs, triggers, gates, cooldowns)
 
-surfaces: slash `/mu <verb>` (guild-gated, ephemeral where noted)
-and keyword forms in public channels — tcpbot-faithful `:verb` and
-`mu verb` both accepted, `:` form wins ties. keyword verbs only
+surfaces: **dual surface, one command table** (oz, dec 14 ~14:25).
+every verb is declared once — name, aliases, params with
+types/choices/autocomplete sources, gate, cooldowns — and both
+surfaces generate from that declaration: slash `/mu <verb>` with
+named, typed params and tab completion (guild-gated, ephemeral
+where noted), and keyword forms in public channels —
+tcpbot-faithful `:verb` and `mu verb` both accepted, `:` form wins
+ties. one shared parser turns keyword text into the same typed
+params dict slash hands over; handlers never see raw surface
+syntax. help on both surfaces is generated from the table.
+autocomplete sources: art names, toilet fonts, filters/palettes,
+verb names; param types include user/channel/role/model (channel/
+role/model land with phase-4/5 verbs, declared in the table now).
+discord caps a slash group at 25 children, so art verbs nest as
+the `/mu art play|search|info|mine|user|capture|done|cancel|status`
+subgroup. keyword verbs only
 fire in public channels of the gated guild; slash verbs answer
 ephemerally elsewhere with "mu's clown half only lives in
 casuconsulto.click" instead of erroring. gates: **anyone** = any
@@ -544,12 +567,12 @@ enforced in the store so restarts don't reset them.
 | helo | — | `:helo` | anyone | 30s channel | Helo.rb: says helo. that's it. that's the verb |
 | fortune | `/mu fortune` | `:fortune`, `:unix`, `:unix.fortune` | anyone | 15s | bundled fortune corpus file (no shell), ≤6 lines |
 | cowsay | `/mu cowsay <text>` | `:cowsay`, `:unix.cowsay` | anyone | 15s | pure-python bubble, width 45, 200-char cap |
-| figlet/toilet | `/mu toilet <text> [font] [filter]` | `:toilet [-f f\|-r] [-F filter]... <text>`, `:figlet`, `:unix.*` forms | anyone | 30s user, 15s channel | code block; output >1900 chars → refuse with excuse + suggest shorter (no multi-message flood; throttle target `toilet` still governs line pacing if split is ever allowed) |
+| figlet/toilet | `/mu toilet text: [font:] [filter:] [format:]` | `:toilet [-f f\|-r] [-F filter]... <text> [format:png\|code]`, `:figlet`, `:unix.*` forms | anyone | 30s user, 15s channel | **rendered png by default** (oz dec 14 14:24): same ansi→png pipeline + cache as art (§8.2), color filters/palettes and fonts preserved in the image, caption names font/filter; `format:code` = ansi code block, >1900 chars → refuse + suggest png/shorter (no multi-message flood) |
 | toilet fonts/filters | `/mu toilet-fonts [q]`, `/mu toilet-filters` | `:toilet.fonts [q]`, `:toilet.filters`, `:toilet.random` | anyone | 30s | 15 random or search; full list as attachment, not pastebin |
-| art | `/mu art [name] [format]` | `:art [name]`, `:art.play`, `:art.random` | anyone | 30s user, 20s channel | §8.2 |
-| art search | `/mu art-search <q>` | `:art.list [/regex/[i]]`, `:art.search`, `:art.query` | anyone | 15s | names only, ≤15 inline + count |
-| art info/mine/user | `/mu art-info <name>` | `:art.info`, `:art.mine`, `:art.user [nick]` | anyone | 15s | provenance from art db |
-| art capture | `/mu art-capture <name>` … `/mu art-done` | `:art.listen <name>`, `:art.done`, `:art.cancel`, `:art.status` | member | 1 session/user | §8.2 capture session, provenance = capturer |
+| art | `/mu art play [name:] [format:]` | `:art [name]`, `:art.play`, `:art.random` | anyone | 30s user, 20s channel | §8.2 |
+| art search | `/mu art search query:` | `:art.list [/regex/[i]]`, `:art.search`, `:art.query` | anyone | 15s | names only, ≤15 inline + count |
+| art info/mine/user | `/mu art info name:`, `/mu art mine`, `/mu art user [nick:]` | `:art.info`, `:art.mine`, `:art.user [nick]` | anyone | 15s | provenance from art db |
+| art capture | `/mu art capture name:` … `/mu art done` | `:art.listen <name>`, `:art.done`, `:art.cancel`, `:art.status` | member | 1 session/user | §8.2 capture session, provenance = capturer |
 | score | `/mu score <user>` | `:score <user>` | anyone | 10s | karma total + recent voters count |
 | url rand | `/mu url` | `:url`, `:url.rand` | anyone | 15s | random recorded url + channel it was seen in |
 | help | `/mu help [verb]` | `:help [verb]`, `:commands [x]`, `:plug` | anyone | 15s | §5 help semantics over mu's registry; unknown `:verb` → did-you-mean (5s channel cooldown) |
@@ -570,7 +593,8 @@ afterthought: `#showcase` and `#bot-commands` are its natural rooms.
   with capturer id. never committed to git (69mb of other people's
   ansi art is not repo content), never served raw.
 - **delivery (oz ruling dec 14 ~14:04 cst): rendered png by
-  default.** discord code blocks have no ansi color, and the color
+  default.** toilet/figlet banners use this same pipeline + cache
+  by default too (oz dec 14 ~14:24, §8.1). discord code blocks have no ansi color, and the color
   *is* the art, so mu renders server-side to png and posts it as an
   attachment with a one-line caption (`name · source · /mu art-info
   <name>`). renderer: in-process ansi→image (fixed 16/256-color
@@ -646,7 +670,13 @@ wants an fml verb it is new work, not mirror.
 new verbs join the existing keyword core (`verbTable`) so each is
 automatically a `/tacitus <verb>` slash subcommand *and* a config-
 thread keyword, role-gated same-or-higher + owner, audit-logged,
-destructive ones confirm-gated. tacitus remains rest-only; anything
+destructive ones confirm-gated. per the dual-surface amendment
+(oz dec 14 ~14:25, §8), tacitus verbs declare in the same command-
+table shape as mu's — params with types/choices/autocomplete
+(channel, role, model, user), shared parser across slash +
+config-thread keyword, help generated for both. mu's phase-2 table
+already carries the tacitus phase-5 declarations as the shape
+reference. tacitus remains rest-only; anything
 needing ears goes through the §7 seam.
 
 ### 9.1 verb table
@@ -930,7 +960,7 @@ somewhere; "neither" is a decision, not an omission.
 | 24 | Throttle.rb | tacitus configures, mu enforces | §9.5 |
 | 25 | URLInfo.rb | tacitus | on-demand title only (§7.3) |
 | 26 | URLThief.rb | mu records, tacitus queries | §7.3 |
-| 27 | Unixfun.rb | mu | §8.1 (403 fonts; code blocks, 2000-char cap) |
+| 27 | Unixfun.rb | mu | §8.1 (403 fonts; toilet png default, code format opt-in) |
 | 28 | Voteage.rb | mu | karma (§8.3) |
 | 29 | NowPlaying.rb | tacitus (+ mu alias) | live on box, uncommitted; §5, §9.1 |
 
@@ -963,10 +993,13 @@ first with deploy token observed, each committing + pushing in its
 repo(s), spec updated in the same turn when reality disagrees:
 
 - **phase 2 — mu clown core.** clown store + seed import (markov,
-  arith, flavor, art db) with provenance; `/mu` slash + `:verb`/
-  `mu verb` keyword dispatch, guild gate fail-closed; markov,
-  chainsaw, arith (exact rational + truncation-fix tests), excuse/
-  success manual + `.add`, barf, helo, fortune/cowsay/toilet, art
+  arith, flavor, art db) with provenance; one command table driving
+  dual surface — `/mu` slash named params + tab completion and
+  `:verb`/`mu verb` keyword, shared parser, help both — guild gate
+  fail-closed; markov, chainsaw, arith (exact rational +
+  truncation-fix tests), excuse/success manual + `.add` + good/bad
+  bot, barf, helo, fortune/cowsay/toilet (banners png by default,
+  same pipeline/cache as art), art
   play/search/info/capture (hybrid delivery), score read, help/
   plug/status, ignore/unignore; notice posted to `#rules` (pinned
   append, oz approves in-room) + topic short-form; stats source
@@ -988,7 +1021,10 @@ repo(s), spec updated in the same turn when reality disagrees:
   question, lull, fast room), budget/cooldown tests (never two
   unprompted in a row, hourly caps, classifier rate <5% target),
   kill switch exercised, back-room enable refused.
-- **phase 5 — tacitus operator mirror + event seam.** `plug`,
+- **phase 5 — tacitus operator mirror + event seam.** dual surface
+  from the shared command-table shape (§8/§9: slash named params +
+  autocomplete incl. channel/role/model, config-thread keyword,
+  shared parser, help both). `plug`,
   `throttle`, `remind`, `say`, `url`, `excuse/success`, `np`, `mu`
   (status/ai/absurd/kill/purge), `acl` view; §7 seam endpoints;
   excuse/success event emitters (deploy/build/test/ransom outcomes
