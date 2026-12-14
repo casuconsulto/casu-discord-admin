@@ -263,6 +263,19 @@
     {
       "channels": [
         {
+          "name": "project-pages",
+          "overwrites": [],
+          "position": 0,
+          "topic": "one post per project on the hub \u2014 what it is, where to open it, talk about it there",
+          "type": "forum"
+        }
+      ],
+      "name": "misc",
+      "position": 5
+    },
+    {
+      "channels": [
+        {
           "name": "mod-chat",
           "overwrites": [
             {
@@ -375,7 +388,7 @@
           "role": "bot"
         }
       ],
-      "position": 5
+      "position": 6
     }
   ],
   "channels": [],
