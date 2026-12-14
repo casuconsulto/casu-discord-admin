@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# PREP ONLY — do not hand-run. deploys go through the deployment
+# deployed by hand dec 14 2026 on oz explicit go (phase 2), following
+# this script shape; registry entry still owed (below). deploys go
+# through the deployment
 # driver (~/workspace/deploy-budget/driver/deploy.py), preview/dev
 # default, prod flip is oz's. this script is the spec the driver's
 # manifest should encode, modeled on casu-mcp/deploy.sh. it also

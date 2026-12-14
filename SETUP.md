@@ -80,3 +80,13 @@ server if the *owner* account has 2fa on.
    #welcome only if oz asks — it will carry the ` -- tacitus` tag.
 5. invite `mu` (the /glitch bot) separately with its own non-admin
    permissions, and give it the `bot` role.
+
+## deployed state (dec 14, 2026)
+
+live on ec2 as casu-discord-admin.service, loopback 127.0.0.1:8023
+(8010 was discourse), env mode 600 assembled on the box, casu-mcp
+redeployed with matching hmac + DISCORD_ADMIN_BASE. smoke verified:
+unauthenticated 401 public, 141 tools, whoami tacitus, both guilds.
+server renamed/iconed casuconsulto.click, bot banner/avatar set.
+structure dry-run diff shown to oz; apply only on his approval.
+deploy-budget registry entries for this service + casu-mcp still owed.
