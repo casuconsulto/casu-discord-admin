@@ -29,7 +29,7 @@ with its own token**, on purpose:
 muse ──oauth──> casu-mcp /discord (python module, existing chassis)
                     │  hmac-signed http, loopback only
                     ▼
-              casu-discord-admin (go, stdlib only, loopback :8010)
+              casu-discord-admin (go, stdlib only, loopback :8023)
                     │  discord rest api v10, bot token from env
                     ▼
                   discord
@@ -190,7 +190,7 @@ declarative json (roles, categories, channels, overwrites by role name,
 
 ## deployment shape (prep only this turn)
 
-ec2 box alongside casu-mcp, systemd unit, loopback :8010, env file mode
+ec2 box alongside casu-mcp, systemd unit, loopback :8023, env file mode
 600, no public dns, no caddy block — the service is unreachable from
 outside the box by design. preview/dev default; prod flip is oz's.
 deploy goes through the deployment driver like everything else; flag:

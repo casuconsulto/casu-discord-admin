@@ -64,7 +64,7 @@ server if the *owner* account has 2fa on.
 
 1. install the service on the ec2 box next to casu-mcp: binary +
    systemd unit (`casu-discord-admin.service`), env file mode 600 with
-   the token + a generated hmac secret, loopback :8010, no dns, no
+   the token + a generated hmac secret, loopback :8023, no dns, no
    caddy — unreachable from outside the box by design. deploy through
    the driver, preview/dev first; prod flip is oz's.
 2. casu-mcp gets the matching hmac secret in its env (preserve-list in

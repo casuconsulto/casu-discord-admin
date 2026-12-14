@@ -7,7 +7,7 @@
 # lacks one — flagged in SPEC.md, not invented here).
 #
 # shape: build static go binary -> rsync to ec2 -> .env assembled ON
-# THE BOX (token installed from oz's secure entry, hmac secret
+# THE BOX (token installed from oz's encrypted-paste handover, hmac secret
 # generated once + preserved, mode 600, nothing printed) -> systemd
 # -> smoke test healthz + unsigned 401. NO dns, NO caddy: loopback
 # only, casu-mcp is the only caller.
@@ -28,7 +28,7 @@ rsync -az -e "ssh -i $KEY -o StrictHostKeyChecking=accept-new" \
   "$HERE"/config "$HERE"/README.md "$HERE"/SETUP.md "$HERE"/SPEC.md \
   "$BOX:$REMOTE"/
 
-echo "== .env (on the box; token must already be installed via secure entry) =="
+echo "== .env (on the box; token must already be installed via encrypted-paste handover) =="
 ssh -i "$KEY" "$BOX" bash -s <<'REMOTE_EOF'
 set -euo pipefail
 python3 - <<'PYEOF'
@@ -42,12 +42,12 @@ if os.path.exists(path):
             k, v = line.split("=", 1)
             existing[k.strip()] = v.strip()
 if not existing.get("DISCORD_BOT_TOKEN"):
-    raise SystemExit("DISCORD_BOT_TOKEN missing: install it via secure entry first (SETUP.md)")
+    raise SystemExit("DISCORD_BOT_TOKEN missing: install it via encrypted-paste handover first (SETUP.md)")
 lines = [
     "# casu-discord-admin secrets — mode 600, never in git. written by deploy.",
     "DISCORD_BOT_TOKEN=" + existing["DISCORD_BOT_TOKEN"],
     "DISCORD_ADMIN_HMAC_SECRET=" + (existing.get("DISCORD_ADMIN_HMAC_SECRET") or secrets.token_hex(32)),
-    "DISCORD_ADMIN_ADDR=127.0.0.1:8010",
+    "DISCORD_ADMIN_ADDR=127.0.0.1:8023",
     "DISCORD_ADMIN_AUDIT_LOG=/home/ubuntu/casu-discord-admin/state/audit.jsonl",
 ]
 open(path, "w").write("\n".join(lines) + "\n")
@@ -69,5 +69,5 @@ sudo systemctl status casu-discord-admin.service --no-pager | head -8
 REMOTE_EOF
 
 echo "== smoke test (loopback) =="
-ssh -i "$KEY" "$BOX" 'curl -s http://127.0.0.1:8010/healthz; echo; curl -s -o /dev/null -w "unsigned tool call: %{http_code}\n" -X POST http://127.0.0.1:8010/v1/tools/whoami -d "{}"'
+ssh -i "$KEY" "$BOX" 'curl -s http://127.0.0.1:8023/healthz; echo; curl -s -o /dev/null -w "unsigned tool call: %{http_code}\n" -X POST http://127.0.0.1:8023/v1/tools/whoami -d "{}"'
 echo "deploy done — next: casu-mcp env gets DISCORD_ADMIN_HMAC_SECRET (same value), then whoami/guilds/diff smoke via mcp"

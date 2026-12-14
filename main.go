@@ -14,7 +14,7 @@ import (
 // servers, behind casu-mcp. holds the bot token so nothing else has to.
 // env: DISCORD_BOT_TOKEN, DISCORD_ADMIN_HMAC_SECRET (both required,
 // mode-600 env file on the box), DISCORD_ADMIN_ADDR (default
-// 127.0.0.1:8010), DISCORD_ADMIN_AUDIT_LOG (default state/audit.jsonl),
+// 127.0.0.1:8023), DISCORD_ADMIN_AUDIT_LOG (default state/audit.jsonl),
 // DISCORD_ADMIN_WEBHOOK_STORE (default state/webhook-tokens.json,
 // mode 600), DISCORD_API_BASE (tests only).
 func main() {
@@ -28,7 +28,7 @@ func main() {
 	}
 	addr := os.Getenv("DISCORD_ADMIN_ADDR")
 	if addr == "" {
-		addr = "127.0.0.1:8010"
+		addr = "127.0.0.1:8023"
 	}
 	if host, _, err := net.SplitHostPort(addr); err != nil ||
 		(host != "127.0.0.1" && host != "localhost" && host != "::1") {

@@ -17,7 +17,7 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
 - go, stdlib only, rest-only: no gateway, no intents (privileged or
   otherwise), no presence. every admin op is a rest call; a gateway
   would buy nothing here but surface.
-- loopback only (`127.0.0.1:8010`), hmac-signed requests from casu-mcp
+- loopback only (`127.0.0.1:8023`), hmac-signed requests from casu-mcp
   (`timestamp.nonce.method.path.body`, 300s window, nonce replay cache).
 - `POST /v1/tools/{name}` + `GET /healthz`. tool list in SPEC.md.
 - append-only hash-chained audit log (jsonl): every mutating call,
@@ -39,7 +39,7 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
 DISCORD_BOT_TOKEN=... DISCORD_ADMIN_HMAC_SECRET=... ./casu-discord-admin
 ```
 
-env: `DISCORD_ADMIN_ADDR` (loopback only, default `127.0.0.1:8010`),
+env: `DISCORD_ADMIN_ADDR` (loopback only, default `127.0.0.1:8023`),
 `DISCORD_ADMIN_AUDIT_LOG` (default `state/audit.jsonl`),
 `DISCORD_ADMIN_ALLOW_NO_TOKEN=1` for local dev against a fake.
 see `.env.example`, `casu-discord-admin.service`, `deploy.sh` (prep
