@@ -112,6 +112,10 @@ lines = [
     "CHAT_API_KEY=" + chat_key,
     "CHAT_MODEL=" + existing.get("CHAT_MODEL", "openai/gpt-oss-20b"),
     "TOKEN_GRANTS_LOGS=/home/ubuntu/casu-mcp/state/token-grants.log,/home/ubuntu/casu-discord-admin/state/token-grants-sync.log",
+    # phase 5 mu seam (§7.1): shared secret generated once + preserved;
+    # same value installed into mu (MU_CLOWN_SEAM_SECRET) + gitlog envs.
+    "CLOWN_SEAM_URL=http://127.0.0.1:8025",
+"CLOWN_SEAM_SECRET=<redacted>
 ]
 open(path, "w").write("\n".join(lines) + "\n")
 os.chmod(path, 0o600)
@@ -135,4 +139,18 @@ REMOTE_EOF
 
 echo "== smoke test (loopback) =="
 ssh -i "$KEY" "$BOX" 'curl -s http://127.0.0.1:8023/healthz; echo; curl -s -o /dev/null -w "unsigned tool call: %{http_code}\n" -X POST http://127.0.0.1:8023/v1/tools/whoami -d "{}"'
+echo "== event seam: deploy win -> success phrase (rate-capped) =="
+ssh -i "$KEY" "$BOX" 'python3 - <<PYEOF
+import hashlib, hmac, json, secrets, time, urllib.request
+env = dict(l.split("=", 1) for l in open("/home/ubuntu/casu-discord-admin/.env") if "=" in l and not l.startswith("#"))
+secret = env["DISCORD_ADMIN_HMAC_SECRET"].strip()
+body = json.dumps({"kind": "success", "source": "deploy",
+    "summary": "deploy succeeded: casu-discord-admin live."}).encode()
+ts, nonce = str(int(time.time())), secrets.token_hex(8)
+sig = hmac.new(secret.encode(), f"{ts}.{nonce}.POST./v1/event.".encode() + body, hashlib.sha256).hexdigest()
+req = urllib.request.Request("http://127.0.0.1:8023/v1/event", data=body,
+    headers={"x-casu-timestamp": ts, "x-casu-nonce": nonce, "x-casu-signature": sig,
+             "content-type": "application/json"})
+print(urllib.request.urlopen(req, timeout=10).read().decode())
+PYEOF' || echo "event emit failed (deploy itself ok)"
 echo "deploy done — next: casu-mcp env gets DISCORD_ADMIN_HMAC_SECRET (same value), then whoami/guilds/diff smoke via mcp"
