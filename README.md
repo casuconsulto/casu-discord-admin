@@ -32,6 +32,15 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
 - no signature tag on message sends: posts from the tacitus account
   are tacitus's own voice as an agent (oz, dec 14 2026).
 - no guild delete, no ownership transfer; bots can't join group dms.
+- control surface (CONTROL-SPEC.md phase 1, dec 14 2026): keyword
+  config core behind `/tacitus` slash subcommands + `/config` private
+  thread (polled, no intents). `POST /interactions` is the one public
+  route (caddy `api.casuconsulto.click/discord/interactions`),
+  ed25519-verified, guild-allowlisted to casuconsulto.click,
+  role-gated same-or-higher + owner, destructive verbs confirm-gated,
+  audit-logged. hail/feed verbs drive casu-gitlog's loopback hmac
+  `/control` flags. needs `DISCORD_PUBLIC_KEY` (oz portal paste) to
+  answer real discord pings; 503 fail-closed until then.
 
 ## run
 
