@@ -146,25 +146,25 @@
           "name": "general",
           "overwrites": [],
           "position": 0,
-          "topic": "gigglebitch talk \u2014 the tool, the art, the wreckage \u00b7 glitch.casuconsulto.click",
+          "topic": "gigglebitch talk \u2014 the tool, the art, the wreckage \u00b7 glitch.casuconsulto.click \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "showcase",
           "position": 1,
-          "topic": "post your wreckage \u2014 images, presets, before/afters \u00b7 glitch.casuconsulto.click",
+          "topic": "post your wreckage \u2014 images, presets, before/afters \u00b7 glitch.casuconsulto.click \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "presets-and-recipes",
           "position": 3,
-          "topic": "share stacks that worked; steal stacks that worked",
+          "topic": "share stacks that worked; steal stacks that worked \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "support",
           "position": 4,
-          "topic": "broken thing? say what you did, what happened, what you expected",
+          "topic": "broken thing? say what you did, what happened, what you expected \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         }
       ],
@@ -176,31 +176,31 @@
         {
           "name": "kinesys",
           "position": 0,
-          "topic": "lyric videos, kinetic type \u00b7 kinesys.casuconsulto.click",
+          "topic": "lyric videos, kinetic type \u00b7 kinesys.casuconsulto.click \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "trackist",
           "position": 1,
-          "topic": "tracker-shaped music making \u00b7 trackist.casuconsulto.click",
+          "topic": "tracker-shaped music making \u00b7 trackist.casuconsulto.click \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "la-playa",
           "position": 2,
-          "topic": "the player and the pond \u00b7 tunes.casuconsulto.click",
+          "topic": "the player and the pond \u00b7 tunes.casuconsulto.click \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "wordspace",
           "position": 3,
-          "topic": "etymology graph, word roots as terrain \u00b7 wordspace.casuconsulto.click",
+          "topic": "etymology graph, word roots as terrain \u00b7 wordspace.casuconsulto.click \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "toys",
           "position": 4,
-          "topic": "rng, destroy-any-website, and whatever else is loose on the hub",
+          "topic": "rng, destroy-any-website, and whatever else is loose on the hub \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
@@ -219,7 +219,7 @@
         {
           "name": "devlog",
           "position": 0,
-          "topic": "what shipped, what's next, what broke",
+          "topic": "what shipped, what's next, what broke \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
@@ -286,7 +286,7 @@
         {
           "name": "feedback",
           "position": 5,
-          "topic": "feature wishes, papercuts, effect ideas \u2014 all properties",
+          "topic": "feature wishes, papercuts, effect ideas \u2014 all properties \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         }
       ],
@@ -298,25 +298,25 @@
         {
           "name": "hardchats",
           "position": 0,
-          "topic": "the general hangout \u2014 hard chats only",
+          "topic": "the general hangout \u2014 hard chats only \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "introductions",
           "position": 1,
-          "topic": "who are you, what do you break",
+          "topic": "who are you, what do you break \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "music",
           "position": 2,
-          "topic": "what you're making and what you're hearing",
+          "topic": "what you're making and what you're hearing \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         },
         {
           "name": "bot-commands",
           "position": 3,
-          "topic": "/glitch and /ransom live here \u2014 usable elsewhere, but this is the room for them",
+          "topic": "/glitch and /ransom live here \u2014 usable elsewhere, but this is the room for them \u00b7 mu learns from public chat here \u2014 see #rules, `mu ignore me` to opt out",
           "type": "text"
         }
       ],
