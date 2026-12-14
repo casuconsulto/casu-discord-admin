@@ -192,7 +192,7 @@ func TestModelVanishedFallsBackAndCatalogFailure(t *testing.T) {
 	for _, sub := range defs[0]["options"].([]map[string]any) {
 		if sub["name"] == "model" {
 			opts := sub["options"].([]map[string]any)
-			if ch, ok := opts[0]["choices"].([]map[string]string); ok && len(ch) == 4 {
+			if ch, ok := opts[0]["choices"].([]map[string]any); ok && len(ch) == 4 {
 				found = true
 			}
 		}

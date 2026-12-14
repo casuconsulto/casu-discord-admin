@@ -292,9 +292,13 @@ func slashCommandDefsWithModels(modelChoices []string) []map[string]any {
 					"name": o.name, "description": o.desc,
 					"type": o.typ, "required": o.required,
 				}
-				if len(o.choices) > 0 {
+				choiceVals := o.choices
+				if v.name == "model" && len(modelChoices) > 0 {
+					choiceVals = modelChoices
+				}
+				if len(choiceVals) > 0 {
 					choices := []map[string]any{}
-					for _, ch := range choices {
+					for _, ch := range choiceVals {
 						choices = append(choices, map[string]any{"name": ch, "value": ch})
 					}
 					opt["choices"] = choices
