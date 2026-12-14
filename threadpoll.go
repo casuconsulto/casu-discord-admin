@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const configThreadOpening = "keyword config. i check here every couple minutes, so replies lag a bit — that's normal, not broken. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged. `ask tacitus <text>` reaches tacitus-the-agent via bidipoqo — slow lane, labeled reply."
+const configThreadOpening = "keyword config. i check here every couple minutes, so replies lag a bit — that's normal, not broken. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged. `ask tacitus <text>` reaches tacitus-the-agent via bidipoqo — slow lane, labeled reply. `chat <text>` is the llm dialogue layer: it only proposes keyword commands, you `confirm` to execute; `chat on` routes freeform text here to it. oz-related dialogue is token-gated (`token casu_tok_...` in this thread only; i delete the message)."
 
 // openConfigThread creates or reopens (unarchives) the caller's thread.
 func (c *controlCore) openConfigThread(ctx context.Context, inv invoker) (string, bool, error) {
@@ -133,7 +133,7 @@ func (c *controlCore) pollThreadsOnce(ctx context.Context) (int, error) {
 			}
 			inv := invoker{
 				userID: m.Author.ID, username: m.Author.Username,
-				surface: "thread", channelID: reg.ThreadID,
+				surface: "thread", channelID: reg.ThreadID, msgID: m.ID,
 			}
 			if m.Member != nil {
 				inv.roleIDs = m.Member.Roles

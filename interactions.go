@@ -216,6 +216,17 @@ func slashToKeyword(in interaction) (string, bool, error) {
 	}
 	// ask text is verbatim: no quoting/tokenizing round-trip, the
 	// keyword form is exactly "ask tacitus <text as typed>".
+	if verb.name == "chat" {
+		for _, raw := range sub.Options {
+			var o subOption
+			if json.Unmarshal(raw, &o) == nil && o.Name == "text" {
+				var text string
+				_ = json.Unmarshal(o.Value, &text)
+				return "chat " + text, false, nil
+			}
+		}
+		return "", false, fmt.Errorf("chat needs text")
+	}
 	if verb.name == "ask tacitus" {
 		for _, raw := range sub.Options {
 			var o subOption
@@ -261,6 +272,11 @@ func slashToKeyword(in interaction) (string, bool, error) {
 func slashCommandDefs() []map[string]any {
 	subs := []map[string]any{}
 	for _, v := range verbTable {
+		if v.name == "token" {
+			// token presentation is private-thread only; a slash form
+			// would ride interaction payloads. no subcommand, by design.
+			continue
+		}
 		sub := map[string]any{
 			"name": v.slashName, "description": v.desc, "type": 1,
 		}

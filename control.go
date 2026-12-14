@@ -45,6 +45,7 @@ type controlConfig struct {
 	pollSecs      int
 	bidipoqoURL   string // phase 2 ask lane (ask.go)
 	bidipoqoToken string // machine bearer, never the passcode
+	chat          chatConfig // phase 3 dialogue layer (chat.go)
 }
 
 func loadControlConfig() controlConfig {
@@ -60,6 +61,7 @@ func loadControlConfig() controlConfig {
 		pollSecs:      120,
 		bidipoqoURL:   envOr("BIDIPOQO_URL", "http://127.0.0.1:8004"),
 		bidipoqoToken: os.Getenv("BIDIPOQO_SUBMIT_TOKEN"),
+		chat:          loadChatConfig(),
 	}
 	if v := os.Getenv("CONTROL_POLL_SECS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 10 {
@@ -82,12 +84,14 @@ type invoker struct {
 	roleIDs   []string
 	surface   string // slash | thread
 	channelID string // thread id on thread surface
+	msgID     string // thread message id (token presentation cleanup)
 }
 
 type pendingConfirm struct {
-	command string // exact keyword input to execute on confirm
-	summary string
-	expires time.Time
+	command  string   // exact keyword input to execute on confirm
+	commands []string // phase 3 proposal: commands to execute in order
+	summary  string
+	expires  time.Time
 }
 
 type threadReg struct {
@@ -97,8 +101,9 @@ type threadReg struct {
 }
 
 type controlState struct {
-	Threads map[string]*threadReg `json:"threads"`        // user id -> reg
-	Asks    map[string]*askRecord `json:"asks,omitempty"` // job id -> ask (phase 2)
+	Threads  map[string]*threadReg `json:"threads"`           // user id -> reg
+	Asks     map[string]*askRecord `json:"asks,omitempty"`    // job id -> ask (phase 2)
+	ChatMode map[string]bool       `json:"chat_mode,omitempty"` // user id -> freeform routing (phase 3)
 }
 
 type controlCore struct {
@@ -114,6 +119,12 @@ type controlCore struct {
 	lastPoll    time.Time
 	lastAskPoll time.Time
 	askMu       sync.Mutex // serializes ask check+submit+record
+
+	chatMu   sync.Mutex
+	sessions map[string]*tokenSession // memory-only token sessions (phase 3)
+	history  map[string][]chatMsg     // memory-only dialogue history
+	packsMu  sync.Mutex
+	packs    packsCache
 
 	cacheMu    sync.Mutex
 	cacheAt    time.Time
@@ -339,6 +350,9 @@ var verbTable = []verbDef{
 		[]slashOpt{{"role", "role", 8, true, nil}, {"name", "new name", 3, true, nil}}},
 	{"ask tacitus", "ask tacitus <text>", "ask tacitus-the-agent via bidipoqo (slow lane, labeled reply)", false, "ask",
 		[]slashOpt{{"text", "the question, verbatim (max 2000 chars)", 3, true, nil}}},
+	{"chat", "chat <text> | chat on|off|status", "llm dialogue: proposes keyword commands, confirm executes", false, "chat",
+		[]slashOpt{{"text", "freeform text, or on/off/status", 3, true, nil}}},
+	{"token", "token casu_tok_... | token status|off", "present an oz-issued token (private thread only, message deleted)", false, "token", nil},
 	{"config", "config", "open your private config thread", false, "config", nil},
 	{"close", "close", "archive this config thread (thread only)", false, "close", nil},
 }
@@ -431,18 +445,55 @@ type execResult struct {
 // confirm flow. gate + rate + audit wrap every path.
 func (c *controlCore) execute(ctx context.Context, inv invoker, input string, confirmed bool) execResult {
 	input = strings.TrimSpace(input)
+	// token material never reaches audit/logs/echoes; the raw input is
+	// used only to parse and (for the token verb) to verify.
+	auditInput := redactTokenMaterial(input)
 	toks := tokenize(input)
 	if len(toks) == 0 {
 		return execResult{reply: "empty command. `help` for verbs."}
 	}
-	// confirm keyword resolves a pending destructive action (thread
-	// surface; slash uses a button into the same pending store).
+	// confirm keyword resolves a pending destructive action or llm
+	// proposal (thread surface; slash uses a button, same store).
 	if strings.ToLower(toks[0]) == "confirm" && len(toks) == 1 {
 		return c.resolveConfirm(ctx, inv)
 	}
+	if strings.ToLower(toks[0]) == "decline" && len(toks) == 1 {
+		c.mu.Lock()
+		p, ok := c.pending[inv.userID+"|"+inv.surface]
+		delete(c.pending, inv.userID+"|"+inv.surface)
+		c.mu.Unlock()
+		if ok && time.Now().Before(p.expires) {
+			c.audit(inv, "decline", "declined: "+redactTokenMaterial(p.summary), 200, true)
+			return execResult{reply: "declined: `" + redactTokenMaterial(p.summary) + "` — nothing executed."}
+		}
+		return execResult{reply: "nothing pending to decline."}
+	}
 	verb, rest, ok := lookupVerb(toks)
 	if !ok {
-		c.audit(inv, "unknown", input, 400, false)
+		// parser first, llm second: unknown input routes to the
+		// dialogue layer only in a config thread with chat mode on,
+		// behind the same gate + rate limit as any verb.
+		if inv.surface == "thread" && c.chatModeOn(inv.userID) {
+			if !c.rateOK(inv.userID) {
+				c.audit(inv, "chat", auditInput, 429, false)
+				return execResult{reply: "rate limit: 20 commands/min. slow down."}
+			}
+			gated, err := c.gateOK(ctx, inv)
+			if err != nil {
+				c.audit(inv, "chat", auditInput, 502, false)
+				return execResult{reply: "couldn't verify your role (discord error). nothing executed."}
+			}
+			if !gated {
+				c.audit(inv, "chat", auditInput, 403, false)
+				return execResult{reply: "not for you. config commands need a role at or above mine."}
+			}
+			c.mu.Lock()
+			delete(c.pending, inv.userID+"|"+inv.surface)
+			c.mu.Unlock()
+			reply, _ := c.runChat(ctx, inv, input)
+			return execResult{reply: reply}
+		}
+		c.audit(inv, "unknown", auditInput, 400, false)
 		msg := fmt.Sprintf("unknown verb %q.", toks[0])
 		if s := suggestions(toks[0]); len(s) > 0 {
 			msg += " nearest: " + strings.Join(s, ", ") + "."
@@ -450,25 +501,25 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 		return execResult{reply: msg + " `help` for the list. nothing executed."}
 	}
 	if !c.rateOK(inv.userID) {
-		c.audit(inv, verb.name, input, 429, false)
+		c.audit(inv, verb.name, auditInput, 429, false)
 		return execResult{reply: "rate limit: 20 commands/min. slow down."}
 	}
 	gated, err := c.gateOK(ctx, inv)
 	if err != nil {
-		c.audit(inv, verb.name, input, 502, false)
+		c.audit(inv, verb.name, auditInput, 502, false)
 		return execResult{reply: "couldn't verify your role (discord error). nothing executed."}
 	}
 	if !gated {
-		c.audit(inv, verb.name, input, 403, false)
+		c.audit(inv, verb.name, auditInput, 403, false)
 		return execResult{reply: "not for you. config commands need a role at or above mine."}
 	}
 	if verb.destructive && !confirmed {
-		summary := input
+		summary := auditInput
 		c.mu.Lock()
 		c.pending[inv.userID+"|"+inv.surface] = &pendingConfirm{
 			command: input, summary: summary, expires: time.Now().Add(confirmWindow)}
 		c.mu.Unlock()
-		c.audit(inv, verb.name+":pending", input, 200, true)
+		c.audit(inv, verb.name+":pending", auditInput, 200, true)
 		how := "reply `confirm` within 120s to execute; anything else cancels."
 		if inv.surface == "slash" {
 			how = "press confirm within 120s to execute."
@@ -487,8 +538,19 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 		c.mu.Unlock()
 	}
 	reply, status := c.runVerb(ctx, inv, verb, rest, input)
-	c.audit(inv, verb.name, input, status, status < 400)
-	return execResult{reply: reply}
+	c.audit(inv, verb.name, auditInput, status, status < 400)
+	res := execResult{reply: reply}
+	// a chat turn that stashed a proposal needs the confirm affordance
+	// (slash button; thread uses the confirm keyword).
+	if verb.name == "chat" {
+		c.mu.Lock()
+		if p, ok := c.pending[inv.userID+"|"+inv.surface]; ok && len(p.commands) > 0 {
+			res.needsConfirm = true
+			res.confirmSummary = p.summary
+		}
+		c.mu.Unlock()
+	}
+	return res
 }
 
 func (c *controlCore) resolveConfirm(ctx context.Context, inv invoker) execResult {
@@ -503,7 +565,26 @@ func (c *controlCore) resolveConfirm(ctx context.Context, inv invoker) execResul
 		c.audit(inv, "confirm", "confirm", 400, false)
 		return execResult{reply: "nothing pending to confirm (or it expired)."}
 	}
-	return c.execute(ctx, inv, p.command, true)
+	if len(p.commands) == 0 {
+		return c.execute(ctx, inv, p.command, true)
+	}
+	// llm proposal: each command re-enters the core unconfirmed, so
+	// gate/rate/audit apply per command and a destructive verb inside
+	// the proposal still pends for its own confirm (rest dropped).
+	c.audit(inv, "chat-confirm", "confirmed proposal: "+strings.Join(p.commands, " ; "), 200, true)
+	var replies []string
+	for i, cmd := range p.commands {
+		res := c.execute(ctx, inv, cmd, false)
+		replies = append(replies, res.reply)
+		if res.needsConfirm {
+			if i < len(p.commands)-1 {
+				replies = append(replies, "(remaining proposed commands dropped; confirm this one or start over.)")
+			}
+			return execResult{reply: strings.Join(replies, "\n"),
+				needsConfirm: true, confirmSummary: res.confirmSummary}
+		}
+	}
+	return execResult{reply: strings.Join(replies, "\n")}
 }
 
 // confirmButton is the slash-surface confirm: same pending store,
@@ -668,9 +749,12 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 		c.mu.Lock()
 		sigFails, lastPoll := c.sigFails, c.lastPoll
 		c.mu.Unlock()
-		return fmt.Sprintf("%s\nlocked channels: %s\nopen asks: %d · ask lane %s\nuptime %s · thread poller last cycle %s · bad signatures %d",
+		return fmt.Sprintf("%s\nlocked channels: %s\nopen asks: %d · ask lane %s · dialogue layer %s (model %s, chat mode %s for you)\nuptime %s · thread poller last cycle %s · bad signatures %d",
 			feedLine, strings.Join(locks, ", "), c.openAskCount(),
 			map[bool]string{true: "configured", false: "not configured"}[c.bidipoqoConfigured()],
+			map[bool]string{true: "configured", false: "not configured"}[c.chatConfigured()],
+			c.cfg.chat.model,
+			map[bool]string{true: "on", false: "off"}[c.chatModeOn(inv.userID)],
 			time.Since(c.started).Round(time.Second), pollWord(lastPoll), sigFails), 200
 	case "lock", "unlock":
 		if len(rest) != 1 {
@@ -825,6 +909,10 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 		return fmt.Sprintf("role @%s renamed to @%s", role.Name, name), 200
 	case "ask tacitus":
 		return c.runAsk(ctx, inv, input)
+	case "chat":
+		return c.runChatVerb(ctx, inv, input)
+	case "token":
+		return c.runTokenVerb(ctx, inv, rest)
 	case "config":
 		threadID, created, err := c.openConfigThread(ctx, inv)
 		if err != nil {

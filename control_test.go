@@ -246,10 +246,11 @@ func TestSlashToKeyword(t *testing.T) {
 	if err != nil || input != `hail text "yo {user} seems sus"` {
 		t.Fatalf("hail-text = %q err=%v", input, err)
 	}
-	// generated defs cover every verb exactly once
+	// generated defs cover every verb exactly once, except token
+	// (private-thread only by design, phase 3).
 	defs := slashCommandDefs()
 	subs := defs[0]["options"].([]map[string]any)
-	if len(subs) != len(verbTable) {
-		t.Fatalf("slash subs %d != verbs %d", len(subs), len(verbTable))
+	if len(subs) != len(verbTable)-1 {
+		t.Fatalf("slash subs %d != verbs-1 %d", len(subs), len(verbTable)-1)
 	}
 }

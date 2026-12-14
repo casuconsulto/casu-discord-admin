@@ -81,6 +81,10 @@ func main() {
 				"ask_lane_configured":   control.bidipoqoConfigured(),
 				"open_asks":             control.openAskCount(),
 				"ask_poller_last":       lastAskPoll.Format(time.RFC3339),
+				"chat_configured":       control.chatConfigured(),
+				"chat_model":            control.cfg.chat.model,
+				"packs_cached_at":       control.packsCachedAt(),
+				"token_sessions":        control.tokenSessionCount(),
 			},
 		})
 	})
