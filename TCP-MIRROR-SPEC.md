@@ -38,7 +38,9 @@ surface, seed labeled, notice live, art/toilet png) and phase 3
 (passive trigger table, karma voting, s/// + tr/// recent cache,
 url recording, live training + opt-out gate) are built, deployed
 to ec2, and selftest-proven in #bot-commands (dec 14 2026).
-phases 4–5 remain. spec-means-build: on oz's go, phases 2–5 build
+phase 5 (tacitus operator mirror + event seam, §7/§9) is built,
+deployed to ec2, and proof-labeled in §12 (dec 14 2026). phase 4
+(mu ai participant) built in parallel. spec-means-build: on oz's go, phases 2–5 build
 in order, no second ask
 per phase boundary except the open calls in §14. preview/dev
 first, prod flip is oz's, deploys through the driver with the deploy
@@ -167,7 +169,9 @@ spec and their own threat model.
    COOLDOWN"):** server owner + admin role are exempt from **all**
    mu cooldowns/rate limits — clown verbs (user + channel),
    triggers, karma pair, regice, did-you-mean, flavor-add daily
-   cap, `/ransom` (`/glitch` has none). exempt use is neither
+   cap, `/ransom` (`/glitch` has none), and every tacitus verb
+   (per-verb cooldowns, 20/min rate limit, throttle config, event
+   phrase caps when the actor is owner/admin). exempt use is neither
    checked nor recorded, so it never starts a channel cooldown
    that blocks anyone else. participant budget/cooldowns (§10.3)
    gate unprompted speech only and never block exempt commands.
@@ -461,8 +465,8 @@ counts stay.
 the clown store (§6.4) lives with mu on ec2: mu is the only writer
 of training/url/karma/ai state. tacitus (casu-discord-admin) and
 casu-gitlog reach it over a loopback-only http seam mu serves
-(`127.0.0.1:<port>`, port assigned at build, registered in the
-deploy registry), hmac-signed like the existing admin/gitlog seams
+(`127.0.0.1:8025`, assigned phase 5; secret env
+`MU_CLOWN_SEAM_SECRET` mu-side, `CLOWN_SEAM_SECRET` tacitus/gitlog), hmac-signed like the existing admin/gitlog seams
 (`timestamp.nonce.method.path.body`, 300s window, nonce replay
 cache, shared secret in mode-600 env on both sides, never in git).
 no caddy route, no public surface. if mu is down, tacitus verbs that
@@ -690,7 +694,16 @@ table shape as mu's — params with types/choices/autocomplete
 config-thread keyword, help generated for both. mu's phase-2 table
 already carries the tacitus phase-5 declarations as the shape
 reference. tacitus remains rest-only; anything
-needing ears goes through the §7 seam.
+needing ears goes through the §7 seam. discord caps a slash
+command at 25 subcommands, so operator verbs nest under
+`/tacitus ops <verb>`; `np`/`help`/`commands` stay top-level
+(anyone on slash). keyword surface also accepts `:colon` and dot
+forms (`:np.link`, `:excuse.add`, `:plug.commands`). long output
+(help, `url list all`) overflows to a `.txt` attachment, never a
+multi-message flood (pastebin replacement, §9.1). `poll` creates
+native discord polls + `poll results` tallies votes; `votes
+<user>` reads the karma tally over the seam (karma itself stays
+mu's, §8.3).
 
 ### 9.1 verb table
 
@@ -1052,6 +1065,21 @@ repo(s), spec updated in the same turn when reality disagrees:
   thread, audit entries read back, a real deploy failure and a
   real deploy success each draw exactly one phrase, throttle
   change observed in mu behavior, purge verified.
+  **outcome (dec 14 2026): built + deployed ec2.** mu seam live
+  `127.0.0.1:8025` (journal + signed healthz 200, unsigned 401);
+  tacitus slash registered guild-scoped (journal; first attempt
+  rejected on required-option ordering, fixed + invariant test);
+  deploy-win event emitted factual+success phrase to #bot-log,
+  second deploy inside the cap emitted factual-only (rate
+  discipline live); selftest failure event drew an excuse riding
+  the factual line in #bot-commands; throttle set/reset round-trip
+  over the seam; url find/list over seam (store empty at proof —
+  recording earns rows from public chat). emitters wired: deploy
+  script success, `POST /v1/event` hmac endpoint for deploy/test
+  hooks, gitlog join-success + blog-poller streak excuse/recovery.
+  not yet proven: verb battery by a human in the config thread,
+  throttle change observed in mu behavior in-room, purge against
+  real rows.
 
 ## 13. testing + proof discipline
 
