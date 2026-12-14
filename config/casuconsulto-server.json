@@ -221,7 +221,18 @@
         },
         {
           "name": "git-log",
-          "overwrites": [],
+          "overwrites": [
+            {
+              "allow": [],
+              "deny": [
+                "send_messages",
+                "create_public_threads",
+                "create_private_threads",
+                "send_messages_in_threads"
+              ],
+              "role": "@everyone"
+            }
+          ],
           "position": 1,
           "topic": "one post per project \u2014 every commit, as it lands, in that project's history",
           "type": "forum"
@@ -234,8 +245,26 @@
           "type": "forum"
         },
         {
-          "name": "feedback",
+          "name": "blog",
+          "overwrites": [
+            {
+              "allow": [],
+              "deny": [
+                "send_messages",
+                "create_public_threads",
+                "create_private_threads",
+                "send_messages_in_threads"
+              ],
+              "role": "@everyone"
+            }
+          ],
           "position": 3,
+          "topic": "every blog post as it publishes \u2014 feed only, discussion in misc #project-pages (blog post) or #devlog \u00b7 blog.casuconsulto.click",
+          "type": "text"
+        },
+        {
+          "name": "feedback",
+          "position": 4,
           "topic": "feature wishes, papercuts, effect ideas \u2014 all properties",
           "type": "text"
         }
