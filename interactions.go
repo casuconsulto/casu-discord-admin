@@ -214,6 +214,19 @@ func slashToKeyword(in interaction) (string, bool, error) {
 			opts[o.Name] = o.Value
 		}
 	}
+	// ask text is verbatim: no quoting/tokenizing round-trip, the
+	// keyword form is exactly "ask tacitus <text as typed>".
+	if verb.name == "ask tacitus" {
+		for _, raw := range sub.Options {
+			var o subOption
+			if json.Unmarshal(raw, &o) == nil && o.Name == "text" {
+				var text string
+				_ = json.Unmarshal(o.Value, &text)
+				return "ask tacitus " + text, false, nil
+			}
+		}
+		return "", false, fmt.Errorf("ask needs text")
+	}
 	parts := []string{verb.name}
 	for _, def := range verb.slashOpts {
 		raw, ok := opts[def.name]
@@ -283,6 +296,6 @@ func slashCommandDefs() []map[string]any {
 func (c *controlCore) registerSlashCommands(ctx context.Context) error {
 	path := "/applications/" + c.cfg.appID + "/guilds/" + c.cfg.guildID + "/commands"
 	_, _, err := c.svc.discord.do(ctx, "PUT", path, slashCommandDefs(),
-		"discord control surface phase 1")
+		"discord control surface")
 	return err
 }

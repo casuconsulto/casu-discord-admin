@@ -43,6 +43,8 @@ type controlConfig struct {
 	gitlogURL     string
 	controlSecret string
 	pollSecs      int
+	bidipoqoURL   string // phase 2 ask lane (ask.go)
+	bidipoqoToken string // machine bearer, never the passcode
 }
 
 func loadControlConfig() controlConfig {
@@ -56,6 +58,8 @@ func loadControlConfig() controlConfig {
 		gitlogURL:     envOr("GITLOG_CONTROL_URL", "http://127.0.0.1:8024/control"),
 		controlSecret: os.Getenv("CONTROL_HMAC_SECRET"),
 		pollSecs:      120,
+		bidipoqoURL:   envOr("BIDIPOQO_URL", "http://127.0.0.1:8004"),
+		bidipoqoToken: os.Getenv("BIDIPOQO_SUBMIT_TOKEN"),
 	}
 	if v := os.Getenv("CONTROL_POLL_SECS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 10 {
@@ -93,7 +97,8 @@ type threadReg struct {
 }
 
 type controlState struct {
-	Threads map[string]*threadReg `json:"threads"` // user id -> reg
+	Threads map[string]*threadReg `json:"threads"`        // user id -> reg
+	Asks    map[string]*askRecord `json:"asks,omitempty"` // job id -> ask (phase 2)
 }
 
 type controlCore struct {
@@ -101,12 +106,14 @@ type controlCore struct {
 	cfg     controlConfig
 	started time.Time
 
-	mu       sync.Mutex
-	pending  map[string]*pendingConfirm // user|surface -> pending
-	rate     map[string][]time.Time
-	state    controlState
-	sigFails int
-	lastPoll time.Time
+	mu          sync.Mutex
+	pending     map[string]*pendingConfirm // user|surface -> pending
+	rate        map[string][]time.Time
+	state       controlState
+	sigFails    int
+	lastPoll    time.Time
+	lastAskPoll time.Time
+	askMu       sync.Mutex // serializes ask check+submit+record
 
 	cacheMu    sync.Mutex
 	cacheAt    time.Time
@@ -120,12 +127,15 @@ func newControlCore(svc *service, cfg controlConfig) *controlCore {
 		svc: svc, cfg: cfg, started: time.Now(),
 		pending: map[string]*pendingConfirm{},
 		rate:    map[string][]time.Time{},
-		state:   controlState{Threads: map[string]*threadReg{}},
+		state:   controlState{Threads: map[string]*threadReg{}, Asks: map[string]*askRecord{}},
 	}
 	if b, err := os.ReadFile(cfg.statePath); err == nil {
 		_ = json.Unmarshal(b, &c.state)
 		if c.state.Threads == nil {
 			c.state.Threads = map[string]*threadReg{}
+		}
+		if c.state.Asks == nil {
+			c.state.Asks = map[string]*askRecord{}
 		}
 	}
 	return c
@@ -327,6 +337,8 @@ var verbTable = []verbDef{
 		[]slashOpt{{"role", "role", 8, true, nil}, {"color", "#rrggbb", 3, true, nil}}},
 	{"role name", `role name @role "name"`, "role rename cosmetic", true, "role-name",
 		[]slashOpt{{"role", "role", 8, true, nil}, {"name", "new name", 3, true, nil}}},
+	{"ask tacitus", "ask tacitus <text>", "ask tacitus-the-agent via bidipoqo (slow lane, labeled reply)", false, "ask",
+		[]slashOpt{{"text", "the question, verbatim (max 2000 chars)", 3, true, nil}}},
 	{"config", "config", "open your private config thread", false, "config", nil},
 	{"close", "close", "archive this config thread (thread only)", false, "close", nil},
 }
@@ -474,7 +486,7 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 		delete(c.pending, inv.userID+"|"+inv.surface)
 		c.mu.Unlock()
 	}
-	reply, status := c.runVerb(ctx, inv, verb, rest)
+	reply, status := c.runVerb(ctx, inv, verb, rest, input)
 	c.audit(inv, verb.name, input, status, status < 400)
 	return execResult{reply: reply}
 }
@@ -613,7 +625,7 @@ func onOff(s string) (bool, bool) {
 	return false, false
 }
 
-func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, rest []string) (string, int) {
+func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, rest []string, input string) (string, int) {
 	d := c.svc.discord
 	reason := c.reason(inv)
 	usageErr := func() (string, int) {
@@ -656,8 +668,9 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 		c.mu.Lock()
 		sigFails, lastPoll := c.sigFails, c.lastPoll
 		c.mu.Unlock()
-		return fmt.Sprintf("%s\nlocked channels: %s\nuptime %s · thread poller last cycle %s · bad signatures %d",
-			feedLine, strings.Join(locks, ", "),
+		return fmt.Sprintf("%s\nlocked channels: %s\nopen asks: %d · ask lane %s\nuptime %s · thread poller last cycle %s · bad signatures %d",
+			feedLine, strings.Join(locks, ", "), c.openAskCount(),
+			map[bool]string{true: "configured", false: "not configured"}[c.bidipoqoConfigured()],
 			time.Since(c.started).Round(time.Second), pollWord(lastPoll), sigFails), 200
 	case "lock", "unlock":
 		if len(rest) != 1 {
@@ -810,6 +823,8 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 		c.cacheAt = time.Time{}
 		c.cacheMu.Unlock()
 		return fmt.Sprintf("role @%s renamed to @%s", role.Name, name), 200
+	case "ask tacitus":
+		return c.runAsk(ctx, inv, input)
 	case "config":
 		threadID, created, err := c.openConfigThread(ctx, inv)
 		if err != nil {

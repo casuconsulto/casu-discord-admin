@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"time"
 	"encoding/json"
 	"log"
 	"net"
@@ -10,6 +9,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 )
 
 // casu-discord-admin: loopback-only admin service for oz's discord
@@ -61,6 +61,7 @@ func main() {
 			}
 		}()
 		go control.threadPollLoop()
+		go control.askPollLoop()
 	}
 
 	mux := http.NewServeMux()
@@ -68,7 +69,7 @@ func main() {
 		names := toolNames()
 		sort.Strings(names)
 		control.mu.Lock()
-		sigFails, lastPoll := control.sigFails, control.lastPoll
+		sigFails, lastPoll, lastAskPoll := control.sigFails, control.lastPoll, control.lastAskPoll
 		control.mu.Unlock()
 		writeJSON(w, 200, map[string]any{
 			"ok": true, "service": "casu-discord-admin",
@@ -77,6 +78,9 @@ func main() {
 				"public_key_configured": control.cfg.publicKeyHex != "",
 				"bad_signatures":        sigFails,
 				"thread_poller_last":    lastPoll.Format(time.RFC3339),
+				"ask_lane_configured":   control.bidipoqoConfigured(),
+				"open_asks":             control.openAskCount(),
+				"ask_poller_last":       lastAskPoll.Format(time.RFC3339),
 			},
 		})
 	})

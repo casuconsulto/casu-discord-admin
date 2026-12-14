@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const configThreadOpening = "keyword config. i check here every couple minutes, so replies lag a bit — that's normal, not broken. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged."
+const configThreadOpening = "keyword config. i check here every couple minutes, so replies lag a bit — that's normal, not broken. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged. `ask tacitus <text>` reaches tacitus-the-agent via bidipoqo — slow lane, labeled reply."
 
 // openConfigThread creates or reopens (unarchives) the caller's thread.
 func (c *controlCore) openConfigThread(ctx context.Context, inv invoker) (string, bool, error) {
