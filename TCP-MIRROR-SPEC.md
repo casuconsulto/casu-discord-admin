@@ -163,6 +163,14 @@ spec and their own threat model.
    tables). every passive behavior has a per-channel floor; every
    active verb a per-user floor. throttle config (§9.5) can tighten,
    never loosen below the spec floor without an oz call.
+   **admin exemption (oz, dec 14 2026, live: "I AM ADMIN. I GET 0
+   COOLDOWN"):** server owner + admin role are exempt from **all**
+   mu cooldowns/rate limits — clown verbs (user + channel),
+   triggers, karma pair, regice, did-you-mean, flavor-add daily
+   cap, `/ransom` (`/glitch` has none). exempt use is neither
+   checked nor recorded, so it never starts a channel cooldown
+   that blocks anyone else. participant budget/cooldowns (§10.3)
+   gate unprompted speech only and never block exempt commands.
 6. **audit where accountable, log where silly.** tacitus verbs ride
    the existing hash-chained audit. mu logs gate/cooldown/verb
    decisions to its journal + the clown store's event log (reason
@@ -844,10 +852,15 @@ the first time it speaks.
 
 - per-room unprompted cooldown: ≥90s between unprompted lines,
   ≥20s after a prompted reply before an unprompted one.
-- per-room budget: ≤12 unprompted lines/hour, ≤30 total lines/hour
-  (prompted included); server-wide ≤60 lines/hour. token budget
-  alongside: daily cap in the store, configured by oz, default
-  conservative; classifier + generation both debit it.
+- per-room budget: ≤12 unprompted lines/hour; server-wide ≤60
+  unprompted lines/hour. **budget/cooldowns gate unprompted
+  speech only (oz, dec 14 2026)** — prompted replies (mention /
+  reply-to-mu / `mu …`) are not line-budgeted, and no participant
+  budget ever blocks owner/admin commands (§3.5 exemption). token
+  budget alongside: daily cap in the store, configured by oz,
+  default conservative; classifier + generation both debit it;
+  owner/admin prompted speech is exempt from the cap too (still
+  debited + logged), everyone else fails closed at the cap.
 - budget/cooldown exhaustion = silent + logged, never an apology
   message (a bot announcing it is out of budget is still talking).
   must-speak mentions during exhaustion get one canned lowercase
