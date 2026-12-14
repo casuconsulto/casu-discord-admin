@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"time"
 	"encoding/json"
 	"log"
 	"net"
@@ -47,16 +49,39 @@ func main() {
 		audit:   audit,
 		signer:  newSigner(secret),
 	}
+	control := newControlCore(svc, loadControlConfig())
+	if token != "" {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := control.registerSlashCommands(ctx); err != nil {
+				log.Printf("control: slash registration failed: %v", err)
+			} else {
+				log.Printf("control: slash commands registered guild-scoped")
+			}
+		}()
+		go control.threadPollLoop()
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		names := toolNames()
 		sort.Strings(names)
+		control.mu.Lock()
+		sigFails, lastPoll := control.sigFails, control.lastPoll
+		control.mu.Unlock()
 		writeJSON(w, 200, map[string]any{
 			"ok": true, "service": "casu-discord-admin",
 			"token_configured": token != "", "tools": names,
+			"control": map[string]any{
+				"public_key_configured": control.cfg.publicKeyHex != "",
+				"bad_signatures":        sigFails,
+				"thread_poller_last":    lastPoll.Format(time.RFC3339),
+			},
 		})
 	})
+	// the one public route (via caddy): signature-verified inside.
+	mux.HandleFunc("POST /interactions", control.handleInteractions)
 	mux.HandleFunc("POST /v1/tools/", func(w http.ResponseWriter, r *http.Request) {
 		body, err := readBody(r)
 		if err != nil {

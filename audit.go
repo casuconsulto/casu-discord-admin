@@ -58,13 +58,17 @@ func openAudit(path string) (*auditLog, error) {
 }
 
 func (a *auditLog) record(tool string, rawArgs []byte, confirm, hasReason bool, status int, ok bool) {
+	a.recordActor(tool, "casu-mcp", rawArgs, confirm, hasReason, status, ok)
+}
+
+func (a *auditLog) recordActor(tool, actor string, rawArgs []byte, confirm, hasReason bool, status int, ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	argsHash := sha256.Sum256(rawArgs)
 	row := auditRow{
 		TS:       time.Now().UTC().Format(time.RFC3339Nano),
 		Tool:     tool,
-		Actor:    "casu-mcp",
+		Actor:    actor,
 		ArgsHash: hex.EncodeToString(argsHash[:]),
 		Confirm:  confirm,
 		HasReasn: hasReason,
