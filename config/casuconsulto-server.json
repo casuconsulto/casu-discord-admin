@@ -220,8 +220,15 @@
           "type": "text"
         },
         {
-          "name": "feedback",
+          "name": "gitlog",
+          "overwrites": [],
           "position": 1,
+          "topic": "every commit, as it lands \u2014 raw feed, no commentary",
+          "type": "text"
+        },
+        {
+          "name": "feedback",
+          "position": 2,
           "topic": "feature wishes, papercuts, effect ideas \u2014 all properties",
           "type": "text"
         }
