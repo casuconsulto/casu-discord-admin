@@ -40,7 +40,15 @@ url recording, live training + opt-out gate) are built, deployed
 to ec2, and selftest-proven in #bot-commands (dec 14 2026).
 phase 5 (tacitus operator mirror + event seam, §7/§9) is built,
 deployed to ec2, and proof-labeled in §12 (dec 14 2026). phase 4
-(mu ai participant) built in parallel. spec-means-build: on oz's go, phases 2–5 build
+(mu ai participant, §10) is built, deployed to ec2, and
+selftest-proven in #bot-commands only (dec 14 2026): room awake
+there at absurdity 2 with announcement + topic marker, gate log
+speak/skip read back, real groq generation in persona. defaults
+shipped: generation `openai/gpt-oss-20b` (picker `/mu ai model`),
+classifier pinned `llama-3.1-8b-instant`, unprompted budget
+12/hr/room + 60/hr server + 90s cooldown, daily token cap
+200,000. classifier rate <5% is a target until a week of gate
+logs exists. spec-means-build: on oz's go, phases 2–5 build
 in order, no second ask
 per phase boundary except the open calls in §14. preview/dev
 first, prod flip is oz's, deploys through the driver with the deploy
@@ -843,7 +851,7 @@ reply.
   classification call to the smallest configured model
   (`speak|silent` + one-word reason), strict output parse, timeout
   3s, failure = silent. only borderline messages reach it; the
-  design target is <5% of awake-room messages, and `mu why` stats
+  design target is <5% of awake-room messages, and `mu ai why` stats
   report the actual rate so the gate can be tuned with numbers.
 - **generation** (only after gate says speak): one call, bounded
   context (§10.5), persona prompt (§10.4), max ~60 tokens out,
@@ -855,7 +863,7 @@ reply.
 every gate decision is logged with its reason (`layer0:mention`,
 `layer1:score=0.31<0.45`, `layer2:surprise-mid`, `layer3:speak:question`,
 `cooldown:room`, `budget:hour`, …) — ids and scores, not message
-text. `/mu why` (anyone, ephemeral) shows the last decision in this
+text. `/mu ai why` (anyone, ephemeral; keyword `mu why` — nested under ai because discord caps a slash group at 25 children and mu is full) shows the last decision in this
 room and why; `/mu ai stats` (mod) shows speak rate, layer
 distribution, budget burn. a gate nobody can interrogate will be
 assumed broken the first time mu is quiet, and assumed possessed
@@ -954,7 +962,7 @@ not temperature alone. cheap because it is one integer in
   separately pinned to the smallest and not picker-controlled.
 - audit: every spoken line logged (room, gate reason, model,
   tokens, absurdity) in the clown store; message text of mu's own
-  lines kept (it is mu's speech, and `mu why` needs it), human
+  lines kept (it is mu's speech, and `mu ai why` needs it), human
   context not persisted.
 
 ## 11. full plugin inventory mapping (28 inventory plugins + NowPlaying)
