@@ -55,6 +55,10 @@ lab, making, hangout, and a mod-only back room; roles
 `discord_structure_diff`, apply with `discord_apply_structure`
 confirm=true after oz approves the plan.
 
+public invite (permanent, lands in #welcome, created dec 14 2026 on
+oz's say-so; placed in the hub + gigglebitch footers, no announcement
+campaign): https://discord.gg/TFdzW63e84
+
 setup (the oz steps + what tacitus does after): SETUP.md.
 design + guardrails + the scoped-permissions alternative oz declined:
 SPEC.md.
