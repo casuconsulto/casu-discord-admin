@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>token handover — casu-discord-admin</title>
+<style>
+  body { background:#050805; color:#c8e6c8; font-family:ui-monospace,Menlo,Consolas,monospace;
+         margin:0; padding:2rem 1.25rem; line-height:1.55; }
+  main { max-width:42rem; margin:0 auto; }
+  h1 { color:#7dff8a; font-size:1.4rem; }
+  .card { border:2px solid #2a4a2a; border-radius:6px; padding:1rem 1.25rem; margin:1rem 0;
+          background:#0e160e; box-shadow:4px 4px 0 #000; }
+  code, .fp { color:#7dff8a; word-break:break-all; }
+  input, textarea { width:100%; box-sizing:border-box; background:#050805; color:#e6ffe6;
+          border:1px solid #2a4a2a; border-radius:4px; padding:.6rem; font:inherit; }
+  textarea { min-height:6rem; }
+  button { background:#0d2b18; color:#7dff8a; border:2px solid #2a4a2a; border-radius:6px;
+           padding:.6rem 1.2rem; font:inherit; cursor:pointer; margin:.5rem .5rem 0 0; }
+  button:hover { border-color:#7dff8a; }
+  .warn { color:#ffb000; }
+  .err { color:#ff5d5d; }
+  .mut { color:#8aa88a; font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>token handover</h1>
+<p>paste the discord bot token below. it is encrypted <strong>in this
+browser tab</strong> (rsa-oaep, sha-256) before anything leaves the page —
+this page makes no network requests at all. the ciphertext it produces is
+safe to paste in chat; only tacitus's private key can open it.</p>
+
+<div class="card">
+<p>public key fingerprint (sha256 of spki):<br>
+<span class="fp">6eae 098c 6557 c699 5e74 eaa1 4b14 e2d5 6f7a a5ce 8af2 5f62 ae51 a634 1dd8 a668</span></p>
+<p class="mut">check this matches the fingerprint tacitus gave you in
+chat. if it doesn't, stop — you're looking at a different page/key.</p>
+</div>
+
+<div class="card">
+<label for="token">bot token</label>
+<input id="token" type="password" autocomplete="off" autocapitalize="off"
+       autocorrect="off" spellcheck="false" placeholder="paste token here">
+<p id="shape" class="mut"></p>
+<button id="encrypt" type="button">encrypt</button>
+<p id="status"></p>
+<label for="out">ciphertext — copy this into chat</label>
+<textarea id="out" readonly placeholder="casu-discord-token:v1:…"></textarea>
+<button id="copy" type="button">copy ciphertext</button>
+</div>
+
+<p class="mut">how it works: webcrypto <code>crypto.subtle.encrypt</code>
+with the embedded rsa-2048 public key, oaep + sha-256, output base64 with
+a <code>casu-discord-token:v1:</code> marker. the plaintext token never
+leaves this tab unencrypted, is never stored, and clearing the tab clears
+it. if the token ever leaks in plaintext anywhere, reset it in the
+developer portal — that's the kill switch.</p>
+</main>
+<script>
+'use strict';
+const PUBLIC_JWK = {"kty":"RSA","n":"0FMxudvOc_CtZL8fOYdOTbfHHBfLB5BkMu4BY3DJOesAd1nMIuccazekvc-U1cRBQj_trXl37QWITmeLe7e7edtD6tPPMNLYaHWzkbriNWcIZX6GLBHoiNl0MthpjQHSPBJN7QgJqfOPmBh1YEGhKy03mKyPuyNHXoLaGvseaqxLVI2UpBX9jwX365Sz4SnuzucZnrIhJnn0SMhsDSuPE4zeeM8Sg5ItvCI0B6oSCdx3L5yttVXW1kVxgI-w7ohu3zpXSe1icjximokir76C4RroMiYDH7LoLTzPYOE8s_YDJtkwe44WDjOMymfIX3gTaCEOs05zF6J-jtp77VzRWw","e":"AQAB","alg":"RSA-OAEP-256","ext":true};
+const MARKER = 'casu-discord-token:v1:';
+const MAX_PLAINTEXT = 190; // rsa-2048 oaep-sha256 capacity: 256 - 2*32 - 2
+
+const $ = (id) => document.getElementById(id);
+
+function shapeNote(token) {
+  if (!token) return '';
+  const dots = (token.match(/\./g) || []).length;
+  let note = token.length + ' chars, ' + dots + ' dots';
+  if (dots !== 2) note += ' — a discord bot token usually has 2 dots; check you copied the bot token, not the client secret';
+  if (token.length > MAX_PLAINTEXT) note += ' — too long to encrypt (' + MAX_PLAINTEXT + ' max)';
+  return note;
+}
+
+$('token').addEventListener('input', () => {
+  $('shape').textContent = shapeNote($('token').value.trim());
+});
+
+function toBase64(bytes) {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+$('encrypt').addEventListener('click', async () => {
+  const status = $('status');
+  status.className = '';
+  try {
+    if (!window.crypto || !crypto.subtle) {
+      throw new Error('webcrypto unavailable here — this page needs a secure context (https or localhost). tell tacitus; do not paste the token anywhere else.');
+    }
+    const token = $('token').value.trim();
+    if (!token) throw new Error('paste the token first');
+    if (/\s/.test(token)) throw new Error('token contains whitespace — recopy it cleanly');
+    const plain = new TextEncoder().encode(token);
+    if (plain.length > MAX_PLAINTEXT) {
+      throw new Error('token is ' + plain.length + ' bytes; rsa-2048 oaep-sha256 caps at ' + MAX_PLAINTEXT);
+    }
+    const key = await crypto.subtle.importKey(
+      'jwk', PUBLIC_JWK, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+    const cipher = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, plain);
+    $('out').value = MARKER + toBase64(new Uint8Array(cipher));
+    $('token').value = '';
+    $('shape').textContent = '';
+    status.textContent = 'encrypted. copy the ciphertext into chat — that part is safe to share.';
+  } catch (err) {
+    status.className = 'err';
+    status.textContent = String(err && err.message || err);
+  }
+});
+
+$('copy').addEventListener('click', async () => {
+  const status = $('status');
+  try {
+    if (!$('out').value) throw new Error('encrypt first');
+    await navigator.clipboard.writeText($('out').value);
+    status.className = '';
+    status.textContent = 'copied.';
+  } catch (err) {
+    $('out').select();
+    status.className = 'warn';
+    status.textContent = 'clipboard blocked — ciphertext is selected, copy it manually.';
+  }
+});
+</script>
+</body>
+</html>

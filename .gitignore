@@ -2,3 +2,4 @@
 *.jsonl
 state/
 casu-discord-admin
+.secrets/
