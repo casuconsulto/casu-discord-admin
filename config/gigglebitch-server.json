@@ -1,0 +1,419 @@
+{
+  "categories": [
+    {
+      "channels": [
+        {
+          "name": "welcome",
+          "overwrites": [
+            {
+              "allow": [
+                "view_channel",
+                "read_message_history"
+              ],
+              "deny": [
+                "send_messages",
+                "create_public_threads"
+              ],
+              "role": "@everyone"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "mod"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "admin"
+            }
+          ],
+          "position": 0,
+          "topic": "what gigglebitch is, where things live, say hi",
+          "type": "text"
+        },
+        {
+          "name": "rules",
+          "overwrites": [
+            {
+              "allow": [
+                "view_channel",
+                "read_message_history"
+              ],
+              "deny": [
+                "send_messages",
+                "create_public_threads"
+              ],
+              "role": "@everyone"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "mod"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "admin"
+            }
+          ],
+          "position": 1,
+          "topic": "the short version: be decent, credit glitches, no spam",
+          "type": "text"
+        },
+        {
+          "name": "announcements",
+          "overwrites": [
+            {
+              "allow": [
+                "view_channel",
+                "read_message_history"
+              ],
+              "deny": [
+                "send_messages",
+                "create_public_threads"
+              ],
+              "role": "@everyone"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "mod"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "admin"
+            }
+          ],
+          "position": 2,
+          "topic": "releases, outages, new effects \u2014 low volume, high signal",
+          "type": "announcement"
+        }
+      ],
+      "name": "start here",
+      "position": 0
+    },
+    {
+      "channels": [
+        {
+          "name": "showcase",
+          "position": 0,
+          "topic": "post your wreckage \u2014 images, presets, before/afters",
+          "type": "text"
+        },
+        {
+          "name": "bot-commands",
+          "position": 1,
+          "topic": "/glitch lives here \u2014 keep the noise in one room",
+          "type": "text"
+        },
+        {
+          "name": "presets-and-recipes",
+          "position": 2,
+          "topic": "share stacks that worked; steal stacks that worked",
+          "type": "text"
+        }
+      ],
+      "name": "the glitch",
+      "position": 1
+    },
+    {
+      "channels": [
+        {
+          "name": "support",
+          "position": 0,
+          "topic": "broken thing? say what you did, what happened, what you expected",
+          "type": "text"
+        },
+        {
+          "name": "feedback",
+          "position": 1,
+          "topic": "feature wishes, papercuts, effect ideas",
+          "type": "text"
+        }
+      ],
+      "name": "help",
+      "position": 2
+    },
+    {
+      "channels": [
+        {
+          "name": "off-topic",
+          "position": 0,
+          "topic": "everything else",
+          "type": "text"
+        },
+        {
+          "name": "introductions",
+          "position": 1,
+          "topic": "who are you, what do you break",
+          "type": "text"
+        }
+      ],
+      "name": "hangout",
+      "position": 3
+    },
+    {
+      "channels": [
+        {
+          "name": "mod-chat",
+          "overwrites": [
+            {
+              "allow": [],
+              "deny": [
+                "view_channel"
+              ],
+              "role": "@everyone"
+            },
+            {
+              "allow": [
+                "view_channel",
+                "send_messages",
+                "read_message_history"
+              ],
+              "deny": [],
+              "role": "mod"
+            },
+            {
+              "allow": [
+                "view_channel",
+                "send_messages",
+                "read_message_history"
+              ],
+              "deny": [],
+              "role": "admin"
+            }
+          ],
+          "position": 0,
+          "topic": "mods + admin only",
+          "type": "text"
+        },
+        {
+          "name": "bot-log",
+          "overwrites": [
+            {
+              "allow": [],
+              "deny": [
+                "view_channel"
+              ],
+              "role": "@everyone"
+            },
+            {
+              "allow": [
+                "view_channel",
+                "read_message_history"
+              ],
+              "deny": [
+                "send_messages"
+              ],
+              "role": "mod"
+            },
+            {
+              "allow": [
+                "view_channel",
+                "send_messages",
+                "read_message_history"
+              ],
+              "deny": [],
+              "role": "admin"
+            },
+            {
+              "allow": [
+                "view_channel",
+                "send_messages",
+                "read_message_history"
+              ],
+              "deny": [],
+              "role": "bot"
+            }
+          ],
+          "position": 1,
+          "topic": "where tacitus reports what the admin bot did",
+          "type": "text"
+        }
+      ],
+      "name": "back room",
+      "overwrites": [
+        {
+          "allow": [],
+          "deny": [
+            "view_channel"
+          ],
+          "role": "@everyone"
+        },
+        {
+          "allow": [
+            "view_channel",
+            "send_messages",
+            "read_message_history"
+          ],
+          "deny": [],
+          "role": "mod"
+        },
+        {
+          "allow": [
+            "view_channel",
+            "send_messages",
+            "read_message_history"
+          ],
+          "deny": [],
+          "role": "admin"
+        },
+        {
+          "allow": [
+            "view_channel",
+            "send_messages",
+            "read_message_history"
+          ],
+          "deny": [],
+          "role": "bot"
+        }
+      ],
+      "position": 4
+    }
+  ],
+  "channels": [],
+  "name": "gigglebitch",
+  "roles": [
+    {
+      "name": "@everyone",
+      "color": 0,
+      "hoist": false,
+      "mentionable": false,
+      "permission_names": [
+        "view_channel",
+        "send_messages",
+        "embed_links",
+        "attach_files",
+        "read_message_history",
+        "add_reactions",
+        "use_application_commands",
+        "create_public_threads",
+        "send_messages_in_threads"
+      ]
+    },
+    {
+      "color": 16711824,
+      "hoist": true,
+      "mentionable": true,
+      "name": "admin",
+      "permission_names": [
+        "create_instant_invite",
+        "kick_members",
+        "ban_members",
+        "manage_channels",
+        "manage_guild",
+        "view_audit_log",
+        "view_channel",
+        "send_messages",
+        "manage_messages",
+        "embed_links",
+        "attach_files",
+        "read_message_history",
+        "add_reactions",
+        "use_external_emojis",
+        "change_nickname",
+        "manage_nicknames",
+        "manage_roles",
+        "use_application_commands",
+        "manage_threads",
+        "create_public_threads",
+        "create_private_threads",
+        "send_messages_in_threads",
+        "moderate_members"
+      ]
+    },
+    {
+      "color": 65453,
+      "hoist": true,
+      "mentionable": true,
+      "name": "mod",
+      "permission_names": [
+        "create_instant_invite",
+        "kick_members",
+        "view_audit_log",
+        "view_channel",
+        "send_messages",
+        "manage_messages",
+        "embed_links",
+        "attach_files",
+        "read_message_history",
+        "add_reactions",
+        "use_external_emojis",
+        "change_nickname",
+        "manage_nicknames",
+        "use_application_commands",
+        "manage_threads",
+        "create_public_threads",
+        "create_private_threads",
+        "send_messages_in_threads",
+        "moderate_members"
+      ]
+    },
+    {
+      "color": 16711935,
+      "hoist": true,
+      "mentionable": false,
+      "name": "artist",
+      "permission_names": [
+        "view_channel",
+        "send_messages",
+        "embed_links",
+        "attach_files",
+        "read_message_history",
+        "add_reactions",
+        "use_external_emojis",
+        "change_nickname",
+        "use_application_commands",
+        "create_public_threads",
+        "send_messages_in_threads"
+      ]
+    },
+    {
+      "color": 0,
+      "hoist": false,
+      "mentionable": false,
+      "name": "member",
+      "permission_names": [
+        "view_channel",
+        "send_messages",
+        "embed_links",
+        "attach_files",
+        "read_message_history",
+        "add_reactions",
+        "change_nickname",
+        "use_application_commands",
+        "create_public_threads",
+        "send_messages_in_threads"
+      ]
+    },
+    {
+      "color": 8947848,
+      "hoist": false,
+      "mentionable": false,
+      "name": "bot",
+      "permission_names": [
+        "view_channel",
+        "send_messages",
+        "embed_links",
+        "attach_files",
+        "read_message_history",
+        "add_reactions",
+        "create_public_threads",
+        "send_messages_in_threads"
+      ]
+    }
+  ]
+}
