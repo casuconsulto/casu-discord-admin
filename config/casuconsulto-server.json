@@ -220,15 +220,22 @@
           "type": "text"
         },
         {
-          "name": "gitlog",
+          "name": "git-log",
           "overwrites": [],
           "position": 1,
-          "topic": "every commit, as it lands \u2014 raw feed, no commentary",
-          "type": "text"
+          "topic": "one post per project \u2014 every commit, as it lands, in that project's history",
+          "type": "forum"
+        },
+        {
+          "name": "git-projects",
+          "overwrites": [],
+          "position": 2,
+          "topic": "one post per git project \u2014 the source side: code, issues, architecture, including projects that aren't on the hub",
+          "type": "forum"
         },
         {
           "name": "feedback",
-          "position": 2,
+          "position": 3,
           "topic": "feature wishes, papercuts, effect ideas \u2014 all properties",
           "type": "text"
         }
