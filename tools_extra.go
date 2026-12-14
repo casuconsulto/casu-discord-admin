@@ -385,7 +385,7 @@ func (s *service) webhookExecute(ctx context.Context, a args) (any, int, error) 
 	}
 	body := a.pick("content", "username", "avatar_url", "embeds", "allowed_mentions")
 	if content := a.str("content"); content != "" {
-		body["content"] = applyTacitusTag(content)
+		body["content"] = prepareMessageContent(content)
 	}
 	path := "/webhooks/" + webhookID + "/" + token + "?wait=true"
 	raw, status, err := s.discord.do(ctx, "POST", path, body, "")
@@ -396,7 +396,7 @@ func (s *service) webhookExecute(ctx context.Context, a args) (any, int, error) 
 	return redactSecrets(raw), status, nil
 }
 
-// dmSend: explicit-ask only (mcp description), tacitus tag, recipient
+// dmSend: explicit-ask only (mcp description); recipient
 // must share a guild with the bot or discord rejects. group dms are
 // impossible for bots.
 func (s *service) dmSend(ctx context.Context, a args) (any, int, error) {
@@ -408,7 +408,7 @@ func (s *service) dmSend(ctx context.Context, a args) (any, int, error) {
 	if content == "" {
 		return nil, 400, &apiError{400, "content required"}
 	}
-	body := map[string]any{"content": applyTacitusTag(content)}
+	body := map[string]any{"content": prepareMessageContent(content)}
 	if a.has("embeds") {
 		body["embeds"] = a["embeds"]
 	}
@@ -428,7 +428,7 @@ func (s *service) messageSendRich(ctx context.Context, a args) (any, int, error)
 	}
 	body := a.pick("embeds", "allowed_mentions", "message_reference", "poll")
 	if content := strings.TrimSpace(a.str("content")); content != "" {
-		body["content"] = applyTacitusTag(content)
+		body["content"] = prepareMessageContent(content)
 	}
 	if len(body) == 0 {
 		return nil, 400, &apiError{400, "content and/or embeds required"}
@@ -532,7 +532,7 @@ func (s *service) messageSendAttachment(ctx context.Context, a args) (any, int, 
 	}
 	payload := map[string]any{}
 	if content := strings.TrimSpace(a.str("content")); content != "" {
-		payload["content"] = applyTacitusTag(content)
+		payload["content"] = prepareMessageContent(content)
 	}
 	if a.has("embeds") {
 		payload["embeds"] = a["embeds"]

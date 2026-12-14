@@ -131,7 +131,7 @@ func TestWebhookTokenRedactionAndStore(t *testing.T) {
 		t.Fatal("execute response leaked token")
 	}
 	body := rec.calls[len(rec.calls)-1].body
-	if body["content"] != "hello -- tacitus" {
+	if body["content"] != "hello" {
 		t.Fatalf("content = %v", body["content"])
 	}
 	// unknown webhook errors plainly, no call
@@ -180,7 +180,7 @@ func TestAttachmentMultipart(t *testing.T) {
 	if gotFilename != "evil_name.png" {
 		t.Fatalf("filename = %q, want sanitized", gotFilename)
 	}
-	if !strings.Contains(gotPayload, "look -- tacitus") {
+	if !strings.Contains(gotPayload, `"look"`) || strings.Contains(gotPayload, "-- tacitus") {
 		t.Fatalf("payload = %s", gotPayload)
 	}
 	// oversize rejected
@@ -192,14 +192,14 @@ func TestAttachmentMultipart(t *testing.T) {
 	}
 }
 
-func TestDmSendTagAndEmojiCreate(t *testing.T) {
+func TestDmSendNoTagAndEmojiCreate(t *testing.T) {
 	s, rec := newRecordingService(t, nil)
 	if _, _, err := s.dmSend(context.Background(),
 		args{"channel_id": "222222222", "content": "hi"}); err != nil {
 		t.Fatal(err)
 	}
 	body := rec.calls[0].body
-	if body["content"] != "hi -- tacitus" {
+	if body["content"] != "hi" {
 		t.Fatalf("dm content = %v", body["content"])
 	}
 	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 32)...)

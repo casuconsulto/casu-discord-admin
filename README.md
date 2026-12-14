@@ -29,8 +29,8 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
   destructive tools require `confirm=true` + non-empty `reason`,
   enforced in the service. `apply_structure` is dry-run unless
   confirmed, idempotent by name, and never deletes.
-- message sends always end with ` -- tacitus` (bouncer precedent),
-  appended server-side, never doubled.
+- no signature tag on message sends: posts from the tacitus account
+  are tacitus's own voice as an agent (oz, dec 14 2026).
 - no guild delete, no ownership transfer; bots can't join group dms.
 
 ## run
@@ -66,7 +66,7 @@ go test ./...
 ```
 
 fake discord via httptest: auth accept/reject/replay, audit chain,
-429 retry, tag enforcement, destructive confirm gate, structure
+429 retry, no-tag send path, destructive confirm gate, structure
 dry-run/apply/idempotency/orphans, guild/self edit image validation,
 endpoint-table tiers + call shapes, webhook token redaction/store,
 attachment multipart, token-decrypt roundtrip, and a check that every

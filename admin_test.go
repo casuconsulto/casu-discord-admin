@@ -105,25 +105,23 @@ func TestAuditChain(t *testing.T) {
 	}
 }
 
-func TestTacitusTag(t *testing.T) {
+func TestPrepareMessageContentNoTag(t *testing.T) {
+	// oz dec 14 2026: no signature tag; the tacitus account speaks in
+	// its own voice. text passes through as written.
 	cases := map[string]string{
-		"hello":                   "hello -- tacitus",
-		"hello -- tacitus":        "hello -- tacitus",
-		"hello -- tacitus  ":      "hello -- tacitus",
-		"":                        "-- tacitus",
-		strings.Repeat("x", 5000): "",
+		"hello":              "hello",
+		"hello -- tacitus":   "hello -- tacitus",
+		"hello -- tacitus  ": "hello -- tacitus",
+		"":                   "",
 	}
 	for in, want := range cases {
-		got := applyTacitusTag(in)
-		if want != "" && got != want {
-			t.Fatalf("tag(%q) = %q, want %q", in, got, want)
+		if got := prepareMessageContent(in); got != want {
+			t.Fatalf("prepare(%q) = %q, want %q", in, got, want)
 		}
-		if len([]rune(got)) > 2000 || !strings.HasSuffix(got, "-- tacitus") {
-			t.Fatalf("tag invariant broken: len=%d", len([]rune(got)))
-		}
-		if strings.Count(got, "-- tacitus") != 1 {
-			t.Fatalf("tag doubled: %q", got)
-		}
+	}
+	long := prepareMessageContent(strings.Repeat("x", 5000))
+	if len([]rune(long)) != 2000 || strings.Contains(long, "-- tacitus") {
+		t.Fatalf("truncation broken: len=%d", len([]rune(long)))
 	}
 }
 
@@ -272,7 +270,7 @@ func TestDestructiveGateAndAudit(t *testing.T) {
 	}
 }
 
-func TestMessageSendTagAndRateLimit(t *testing.T) {
+func TestMessageSendNoTagAndRateLimit(t *testing.T) {
 	fake := &fakeDiscord{rateOnce: true}
 	svc, done := newTestService(t, fake)
 	defer done()
@@ -282,8 +280,8 @@ func TestMessageSendTagAndRateLimit(t *testing.T) {
 		t.Fatalf("send after 429 retry: status %d %v", status, result)
 	}
 	data := result.(map[string]any)["data"].(map[string]any)
-	if data["content"] != "hello server -- tacitus" {
-		t.Fatalf("tag not enforced: %v", data["content"])
+	if data["content"] != "hello server" {
+		t.Fatalf("content altered: %v", data["content"])
 	}
 }
 

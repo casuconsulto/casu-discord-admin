@@ -77,7 +77,7 @@ server if the *owner* account has 2fa on.
 4. oz approves → `discord_apply_structure` confirm=true. verify in the
    client: categories, channels, overwrites (welcome read-only, back
    room invisible to @everyone), roles. post the first message in
-   #welcome only if oz asks — it will carry the ` -- tacitus` tag.
+   #welcome only if oz asks.
 5. invite `mu` (the /glitch bot) separately with its own non-admin
    permissions, and give it the `bot` role.
 

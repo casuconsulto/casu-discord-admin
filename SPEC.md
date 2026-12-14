@@ -20,7 +20,7 @@ with its own token**, on purpose:
   of both, and revoking one doesn't kill the other.
 - admin permissions (manage channels/roles, ban, kick) never ride along
   with the fun bot. least privilege per application, not per hope.
-- bots cannot join group dms. dm tools exist (explicit-ask, tagged);
+- bots cannot join group dms. dm tools exist (explicit-ask);
   group dms are impossible for bots, by construction.
 
 ## architecture
@@ -98,10 +98,12 @@ from the go endpoint table so the surfaces can't drift.
 - deliberately absent: guild delete, ownership transfer (api forbids
   bots), gateway/intent features, user-oauth surfaces.
 
-guardrails, bouncer precedent: mutating tools only on oz's explicit ask in
-the current conversation; message sends are one message per call, capped
-at 2000 chars, and always end with ` -- tacitus` appended server-side if
-missing, never doubled, body truncated never the tag. list limits capped.
+guardrails: mutating tools only on oz's explicit ask in the current
+conversation; message sends are one message per call, capped at 2000
+chars, text as written — no signature tag: posts from the tacitus
+account are tacitus's own voice as an agent, the account name already
+says who is speaking (oz, dec 14 2026; supersedes the bouncer-precedent
+tag). list limits capped.
 ids validated as snowflakes before they reach a url path.
 
 ## permissions: administrator, per oz
@@ -117,7 +119,7 @@ the whole game: token only in the box env file (mode 600), never in
 chat/git/logs/memory, bot only ever invited to servers oz owns, and
 resetting the token in the developer portal is the kill switch if it
 ever leaks. the separate-app separation and the tool-level guardrails
-(confirm gates, audit log, tacitus tag, dry-run apply) stay — those are
+(confirm gates, audit log, dry-run apply) stay — those are
 ours, not discord's, and they're what stands between a stray tool call
 and a wrecked server.
 

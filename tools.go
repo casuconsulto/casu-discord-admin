@@ -76,25 +76,19 @@ func clamp(v, lo, hi int) int {
 	return v
 }
 
-const tacitusTag = " -- tacitus"
 const maxMessageChars = 2000 // discord's cap
 
-// applyTacitusTag: bouncer precedent (oz, dec 11 2026) — every message
-// tacitus sends ends with the tag, appended server-side if missing,
-// never doubled, body truncated never the tag.
-func applyTacitusTag(text string) string {
+// prepareMessageContent: no signature tag — posts from the tacitus
+// account are tacitus's own voice as an agent (oz, dec 14 2026); the
+// account name already says who is speaking. text passes through as
+// written (including a literal "-- tacitus" if the author wrote one),
+// trimmed and truncated to discord's cap.
+func prepareMessageContent(text string) string {
 	body := strings.TrimSpace(text)
-	if strings.HasSuffix(body, strings.TrimSpace(tacitusTag)) {
-		body = strings.TrimSpace(body[:len(body)-len(strings.TrimSpace(tacitusTag))])
+	if len([]rune(body)) > maxMessageChars {
+		body = strings.TrimSpace(string([]rune(body)[:maxMessageChars]))
 	}
-	budget := maxMessageChars - len(tacitusTag)
-	if len([]rune(body)) > budget {
-		body = strings.TrimSpace(string([]rune(body)[:budget]))
-	}
-	if body == "" {
-		return strings.TrimSpace(tacitusTag)
-	}
-	return body + tacitusTag
+	return body
 }
 
 type toolFunc func(ctx context.Context, a args) (any, int, error)
@@ -268,7 +262,7 @@ func (s *service) tools() map[string]toolFunc {
 			if strings.TrimSpace(content) == "" {
 				return nil, 400, &apiError{400, "content required"}
 			}
-			body := map[string]any{"content": applyTacitusTag(content)}
+			body := map[string]any{"content": prepareMessageContent(content)}
 			if reply := a.str("reply_to_message_id"); reply != "" {
 				if !snowflakeRe.MatchString(reply) {
 					return nil, 400, &apiError{400, "reply_to_message_id must be a snowflake id"}
@@ -289,7 +283,7 @@ func (s *service) tools() map[string]toolFunc {
 				return nil, 400, &apiError{400, "content required"}
 			}
 			raw, status, err := d.do(ctx, "PATCH", path,
-				map[string]any{"content": applyTacitusTag(content)}, "")
+				map[string]any{"content": prepareMessageContent(content)}, "")
 			return raw, status, err
 		},
 		"message_delete": call("DELETE",
