@@ -12,7 +12,9 @@
               ],
               "deny": [
                 "send_messages",
-                "create_public_threads"
+                "create_public_threads",
+                "create_private_threads",
+                "send_messages_in_threads"
               ],
               "role": "@everyone"
             },
@@ -32,7 +34,7 @@
             }
           ],
           "position": 0,
-          "topic": "casuconsulto.click \u2014 a pile of small strange tools; say hi",
+          "topic": "casuconsulto.click \u2014 a pile of small strange tools; new flesh hailed here, say hi in #introductions",
           "type": "text"
         },
         {
