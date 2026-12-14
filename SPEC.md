@@ -185,6 +185,18 @@ service will need one too — bootstrap is a registry decision, not invented
 here. token installation happens at deploy time from oz's secure entry,
 never through chat.
 
+## setup gotcha (oz hit it live, dec 14 2026 ~01:47 cst)
+
+turning public bot off makes the application private, and saving the
+bot page then fails: "Private application cannot have a default
+authorization link. Please check that the default authorization link
+is set to None in the installation tab." fix, and the order SETUP.md
+now uses: installation tab first (guild install, install link = none,
+save), then bot page (public bot off). the invite still works via the
+manually built oauth2 authorize url (`client_id` + `scope=bot` +
+`permissions=8`) — the owner can install a private bot; the default
+install link is only the portal-generated one.
+
 ## open oz calls
 
 - bot display name/avatar for the new application (suggestion in SETUP.md:

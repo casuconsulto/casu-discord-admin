@@ -13,19 +13,32 @@ everything tacitus does. token never goes in chat, git, or a screenshot.
    distinct from `mu` (suggestion: `tacitus-admin` — your call, rename
    anytime). this is a *separate* app from the gigglebitch bot on
    purpose: public bot and admin bot never share a token.
-3. **bot user**: left sidebar → bot → add bot → confirm. then:
+3. **installation tab first** (order matters — oz hit this live dec 14
+   2026): left sidebar → installation → install link → **none** → save.
+   guild install is the context that matters; user install is irrelevant
+   here. why first: turning public bot off (next step) makes the app
+   private, and saving then fails with "Private application cannot have
+   a default authorization link. Please check that the default
+   authorization link is set to None in the installation tab." clearing
+   the install link first means the bot page saves clean. the invite in
+   step 6 still works — it's a manually built oauth2 authorize url, and
+   the owner can install a private bot; the default install link is
+   just the portal-generated one, which we don't need.
+4. **bot user**: left sidebar → bot → add bot → confirm. then:
    - **privileged gateway intents: leave all three OFF** (presence,
      server members, message content). this service is rest-only, no
      gateway connection at all, so it needs none of them. if a future
      feature wants one, that's a new decision.
    - public bot toggle: **off** (only you can add it to servers).
    - requires oauth2 code grant: off.
-4. **token**: bot page → reset token → copy. **do not paste it in
+   - save. (if save throws the private-application error above, step 3
+     didn't stick — installation → install link → none → save, retry.)
+5. **token**: bot page → reset token → copy. **do not paste it in
    chat.** hand it over through secure entry when tacitus asks (it goes
    straight into the box env file, mode 600). if it ever leaks anywhere,
    reset it on this page — that's the kill switch, old token dies
    instantly.
-5. **invite**: replace `CLIENT_ID` with the application id (general
+6. **invite**: replace `CLIENT_ID` with the application id (general
    information page) and open:
    `https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot&permissions=8`
    permissions=8 is administrator, your explicit call dec 14 2026.
@@ -34,11 +47,11 @@ everything tacitus does. token never goes in chat, git, or a screenshot.
    plainly: an admin bot token is full control of the server. that's
    why it only joins servers you own and the token lives in exactly
    one mode-600 file.
-6. **role position**: server settings → roles → drag the bot's role up
+7. **role position**: server settings → roles → drag the bot's role up
    near the top, below your own admin role, above `mod`. administrator
    bypasses channel overwrites but not hierarchy: the bot still can't
    manage roles above its own or act on you.
-7. tell tacitus: server created, bot invited, application id (that's
+8. tell tacitus: server created, bot invited, application id (that's
    public, fine in chat), and hand over the token via secure entry.
 
 optional, your call: server settings → safety → require 2fa for
