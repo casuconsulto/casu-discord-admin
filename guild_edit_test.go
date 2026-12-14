@@ -34,7 +34,7 @@ func newRecordingService(t *testing.T, respond func(method, path string, body ma
 		body := map[string]any{}
 		json.Unmarshal(raw, &body)
 		reason, _ := url.QueryUnescape(r.Header.Get("x-audit-log-reason"))
-		path := r.URL.Path
+		path := r.URL.EscapedPath()
 		if r.URL.RawQuery != "" {
 			path += "?" + r.URL.RawQuery
 		}

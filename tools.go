@@ -168,7 +168,9 @@ func (s *service) tools() map[string]toolFunc {
 	channelBody := func(a args) any {
 		return a.pick("name", "type", "topic", "parent_id", "position",
 			"nsfw", "rate_limit_per_user", "permission_overwrites",
-			"default_auto_archive_duration")
+			"default_auto_archive_duration", "available_tags",
+			"default_reaction_emoji", "default_sort_order",
+			"default_forum_layout", "default_thread_rate_limit_per_user")
 	}
 	roleBody := func(a args) any {
 		body := a.pick("name", "color", "hoist", "mentionable", "icon",
@@ -190,7 +192,7 @@ func (s *service) tools() map[string]toolFunc {
 		return body
 	}
 
-	return map[string]toolFunc{
+	tools := map[string]toolFunc{
 		"health": func(ctx context.Context, a args) (any, int, error) {
 			return map[string]any{
 				"ok": true, "service": "casu-discord-admin",
@@ -478,6 +480,16 @@ func (s *service) tools() map[string]toolFunc {
 			return s.structure(ctx, a, a.boolean("confirm"))
 		},
 	}
+	for name, fn := range s.extraTools() {
+		tools[name] = fn
+	}
+	for name := range extraReadTools {
+		readTools[name] = true
+	}
+	for name := range extraDestructiveTools {
+		destructiveTools[name] = true
+	}
+	return tools
 }
 
 // dispatch runs one tool with guardrails + audit. rawArgs is the exact
