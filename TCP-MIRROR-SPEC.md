@@ -33,9 +33,14 @@ one command table for mu + tacitus, shared parser, help generated
 for both surfaces, slash types/choices/autocomplete (art, model,
 channel, role). mu implements in phase 2; tacitus in phase 5 (§8, §9).
 
-status: phase 1 is this spec. nothing here is built by writing it.
-spec-means-build: on oz's go, phases 2–5 build in order, no second
-ask per phase boundary except the open calls in §14. preview/dev
+status: phase 1 is this spec. phase 2 (mu clown core, dual
+surface, seed labeled, notice live, art/toilet png) and phase 3
+(passive trigger table, karma voting, s/// + tr/// recent cache,
+url recording, live training + opt-out gate) are built, deployed
+to ec2, and selftest-proven in #bot-commands (dec 14 2026).
+phases 4–5 remain. spec-means-build: on oz's go, phases 2–5 build
+in order, no second ask
+per phase boundary except the open calls in §14. preview/dev
 first, prod flip is oz's, deploys through the driver with the deploy
 token observed live before anything is called live. every phase
 commits granularly in its repo(s) and pushes; this spec stays
