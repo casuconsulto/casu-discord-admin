@@ -231,6 +231,30 @@ paint it into a corner:
 - model choice open (open oz call #2): harness providers exist;
   a small/fast model suffices for grammar translation. cost and
   latency stated in-thread when enabled.
+- **grounding (oz, dec 14 ~11:27 cst):** "it would be neat if the
+  llm dialogue could be trained on the onboarding context. it
+  doesn't need access to all the context, just the parts that make
+  it speak and act like you, with a notion that if it needs access
+  to anything oz-related i need to be the one okaying it, by
+  providing a token via a secret channel etc. so basically how it
+  already is meant to work." so: the llm is grounded on the
+  agent-onboarding context subset that carries voice and conduct —
+  public + operator packs from agent.casuconsulto.click
+  (WELCOME.md, packs, knowledge entries), refreshed from that
+  source rather than forked into a local copy that rots.
+  explicitly NOT full context: no oz-private tier, no memory
+  files, no recovery/health material, nothing beyond what the
+  onboarding tiers already publish to an arriving agent.
+- **oz-related access is token-gated, reusing the onboarding
+  design as-is:** if the dialogue needs anything oz-related beyond
+  the public/operator subset, oz okays it by providing a token
+  through a secret channel — the existing onboarding
+  grants/token-issuance design (per-agent named, oz-issued,
+  expiring, scoped; credential_ref name-only, never the secret
+  value in logs/audit/thread). no token, no access; token
+  presentation is the gate, and expiry/revocation behave as they
+  already do in that system. reuse, don't reinvent: no parallel
+  permission scheme inside the discord bot.
 - prompt-injection posture: thread content is data; the llm's
   output is constrained to the verb table by construction
   (proposal must parse), and confirm is human. worst case is a
