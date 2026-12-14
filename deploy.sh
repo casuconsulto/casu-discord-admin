@@ -23,12 +23,40 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 echo "== build =="
 (cd "$HERE" && CGO_ENABLED=0 ~/workspace/go-toolchain/go/bin/go build -trimpath -o /tmp/casu-discord-admin .)
 
+echo "== token grants sync (hash-only subset) =="
+# phase 3 token gate: ec2 verifies presented tokens against hash-only
+# logs. web-minter tokens already land on-box (casu-mcp state); tokens
+# minted on the vm live in the operator grants log, so sync only the
+# token_minted/token_revoked events (hashes + metadata, never
+# plaintext — the log never holds any) into the service state dir.
+python3 - <<'PYEOF'
+import json, os
+src = os.path.expanduser("~/workspace/agent-onboarding-operator/grants/grants.log")
+out = []
+try:
+    for line in open(src):
+        line = line.strip()
+        if not line:
+            continue
+        ev = json.loads(line)
+        if ev.get("event") in ("token_minted", "token_revoked"):
+            out.append(json.dumps(ev))
+except OSError:
+    pass
+open("/tmp/token-grants-sync.log", "w").write("\n".join(out) + ("\n" if out else ""))
+os.chmod("/tmp/token-grants-sync.log", 0o600)
+print(f"token sync: {len(out)} hash-only event(s)")
+PYEOF
+
 echo "== rsync =="
 ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "$BOX" "mkdir -p $REMOTE/state && chmod 700 $REMOTE/state"
 rsync -az -e "ssh -i $KEY -o StrictHostKeyChecking=accept-new" \
   /tmp/casu-discord-admin "$HERE"/casu-discord-admin.service \
   "$HERE"/config "$HERE"/README.md "$HERE"/SETUP.md "$HERE"/SPEC.md \
   "$BOX:$REMOTE"/
+rsync -az -e "ssh -i $KEY -o StrictHostKeyChecking=accept-new" \
+  /tmp/token-grants-sync.log "$BOX:$REMOTE/state/token-grants-sync.log"
+ssh -i "$KEY" "$BOX" "chmod 600 $REMOTE/state/token-grants-sync.log"
 
 echo "== .env (on the box; token must already be installed via encrypted-paste handover) =="
 ssh -i "$KEY" "$BOX" bash -s <<'REMOTE_EOF'
@@ -44,6 +72,13 @@ if os.path.exists(path):
             k, v = line.split("=", 1)
             existing[k.strip()] = v.strip()
 bidipoqo_token = existing.get("BIDIPOQO_SUBMIT_TOKEN", "")
+chat_key = existing.get("CHAT_API_KEY", "")
+try:
+    for line in open("/home/ubuntu/kinesys/.env"):
+        if line.startswith("GROQ_API_KEY="):
+            chat_key = line.split("=", 1)[1].strip() or chat_key
+except OSError:
+    pass
 try:
     for line in open("/home/ubuntu/bidipoqo/.env"):
         if line.startswith("BIDIPOQO_SUBMIT_TOKEN="):
@@ -70,12 +105,20 @@ lines = [
     # ui passcode). falls back to preserving an existing value.
     "BIDIPOQO_URL=http://127.0.0.1:8004",
     "BIDIPOQO_SUBMIT_TOKEN=" + bidipoqo_token,
+    # phase 3 dialogue layer: groq key copied from the kinesys env on
+    # this same box (never printed). CHAT_API_BASE/CHAT_MODEL preserved
+    # so oz can swap provider/model by editing .env; defaults in code.
+    "CHAT_API_BASE=" + existing.get("CHAT_API_BASE", "https://api.groq.com/openai/v1"),
+    "CHAT_API_KEY=" + chat_key,
+    "CHAT_MODEL=" + existing.get("CHAT_MODEL", "openai/gpt-oss-20b"),
+    "TOKEN_GRANTS_LOGS=/home/ubuntu/casu-mcp/state/token-grants.log,/home/ubuntu/casu-discord-admin/state/token-grants-sync.log",
 ]
 open(path, "w").write("\n".join(lines) + "\n")
 os.chmod(path, 0o600)
 print(".env written, mode 600; hmac secret " +
       ("preserved" if existing.get("DISCORD_ADMIN_HMAC_SECRET") else "generated") +
-      "; bidipoqo machine token " + ("installed" if bidipoqo_token else "MISSING (ask lane off)"))
+      "; bidipoqo machine token " + ("installed" if bidipoqo_token else "MISSING (ask lane off)") +
+      "; chat key " + ("installed" if chat_key else "MISSING (dialogue layer off)"))
 PYEOF
 REMOTE_EOF
 

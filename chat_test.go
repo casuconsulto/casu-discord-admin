@@ -337,3 +337,23 @@ func TestSlashChatAndNoTokenSubcommand(t *testing.T) {
 		t.Fatalf("slash subs %d != verbs-1 %d (token excluded)", len(subs), len(verbTable)-1)
 	}
 }
+
+// live-record proof, env-gated: CASU_TOKEN_PROOF=<presented> and
+// TOKEN_PROOF_LOG=<grants log> verify a real driver-minted token
+// against the go port of token_lib.verify_token. skipped otherwise;
+// the presented token is never printed.
+func TestTokenGateLiveRecord(t *testing.T) {
+	presented := os.Getenv("CASU_TOKEN_PROOF")
+	logPath := os.Getenv("TOKEN_PROOF_LOG")
+	if presented == "" || logPath == "" {
+		t.Skip("env-gated live token proof not configured")
+	}
+	var calls []string
+	c := testCore(t, &calls)
+	c.cfg.chat.tokenLogs = []string{logPath}
+	ok, rec, why := c.verifyPresentedToken(presented, operatorScope, time.Now())
+	if !ok {
+		t.Fatalf("live token refused: %s", why)
+	}
+	t.Logf("verified %s scopes=%v", rec.TokenID, rec.Scopes)
+}
