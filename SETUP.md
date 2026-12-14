@@ -90,3 +90,20 @@ unauthenticated 401 public, 141 tools, whoami tacitus, both guilds.
 server renamed/iconed casuconsulto.click, bot banner/avatar set.
 structure dry-run diff shown to oz; apply only on his approval.
 deploy-budget registry entries for this service + casu-mcp still owed.
+
+## control surface (phase 1, dec 14 2026)
+
+keyword config via `/tacitus` slash subcommands + `/config` private
+thread. see CONTROL-SPEC.md. oz portal steps, only oz can do these:
+
+1. developer portal → tacitus application (`1581938477883199589`) →
+   general information → copy the **public key** (public, chat-safe)
+   and hand it to tacitus. it lands in the box env as
+   `DISCORD_PUBLIC_KEY`; until then `/interactions` 503s fail-closed.
+2. after tacitus deploys + caddy route is live: general information →
+   **interactions endpoint url** =
+   `https://api.casuconsulto.click/discord/interactions` → save.
+   discord sends a signed ping; save succeeds only if verification
+   works. that save is the live proof.
+3. no intents to flip. guild commands register automatically on
+   service start (casuconsulto.click only).

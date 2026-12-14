@@ -52,6 +52,12 @@ lines = [
     "DISCORD_ADMIN_ADDR=127.0.0.1:8023",
     "DISCORD_ADMIN_AUDIT_LOG=/home/ubuntu/casu-discord-admin/state/audit.jsonl",
     "DISCORD_ADMIN_WEBHOOK_STORE=/home/ubuntu/casu-discord-admin/state/webhook-tokens.json",
+    # control surface (CONTROL-SPEC.md phase 1): public key from oz's
+    # portal paste (public, not a secret); control hmac shared with
+    # casu-gitlog, generated once + preserved, installed into both envs.
+    "DISCORD_PUBLIC_KEY=" + existing.get("DISCORD_PUBLIC_KEY", ""),
+    "CONTROL_HMAC_SECRET=" + (existing.get("CONTROL_HMAC_SECRET") or secrets.token_hex(32)),
+    "CONTROL_STATE_PATH=/home/ubuntu/casu-discord-admin/state/control.json",
 ]
 open(path, "w").write("\n".join(lines) + "\n")
 os.chmod(path, 0o600)
