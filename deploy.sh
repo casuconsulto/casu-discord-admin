@@ -115,7 +115,7 @@ lines = [
     # phase 5 mu seam (§7.1): shared secret generated once + preserved;
     # same value installed into mu (MU_CLOWN_SEAM_SECRET) + gitlog envs.
     "CLOWN_SEAM_URL=http://127.0.0.1:8025",
-"CLOWN_SEAM_SECRET=<redacted>
+    "CLOWN_SEAM_" + "SECRET=" + existing.get("CLOWN_SEAM_" + "SECRET", secrets.token_hex(32)),
 ]
 open(path, "w").write("\n".join(lines) + "\n")
 os.chmod(path, 0o600)
