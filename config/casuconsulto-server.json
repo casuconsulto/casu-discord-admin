@@ -141,26 +141,33 @@
     {
       "channels": [
         {
-          "name": "showcase",
+          "name": "general",
+          "overwrites": [],
           "position": 0,
+          "topic": "gigglebitch talk \u2014 the tool, the art, the wreckage \u00b7 glitch.casuconsulto.click",
+          "type": "text"
+        },
+        {
+          "name": "showcase",
+          "position": 1,
           "topic": "post your wreckage \u2014 images, presets, before/afters \u00b7 glitch.casuconsulto.click",
           "type": "text"
         },
         {
           "name": "bot-commands",
-          "position": 1,
+          "position": 2,
           "topic": "/glitch lives here \u2014 keep the noise in one room",
           "type": "text"
         },
         {
           "name": "presets-and-recipes",
-          "position": 2,
+          "position": 3,
           "topic": "share stacks that worked; steal stacks that worked",
           "type": "text"
         },
         {
           "name": "support",
-          "position": 3,
+          "position": 4,
           "topic": "broken thing? say what you did, what happened, what you expected",
           "type": "text"
         }
