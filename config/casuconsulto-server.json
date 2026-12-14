@@ -32,7 +32,7 @@
             }
           ],
           "position": 0,
-          "topic": "what gigglebitch is, where things live, say hi",
+          "topic": "casuconsulto.click \u2014 a pile of small strange tools; say hi",
           "type": "text"
         },
         {
@@ -98,8 +98,41 @@
             }
           ],
           "position": 2,
-          "topic": "releases, outages, new effects \u2014 low volume, high signal",
+          "topic": "releases, outages, new toys \u2014 low volume, high signal",
           "type": "announcement"
+        },
+        {
+          "name": "projects",
+          "overwrites": [
+            {
+              "allow": [
+                "view_channel",
+                "read_message_history"
+              ],
+              "deny": [
+                "send_messages",
+                "create_public_threads"
+              ],
+              "role": "@everyone"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "mod"
+            },
+            {
+              "allow": [
+                "send_messages"
+              ],
+              "deny": [],
+              "role": "admin"
+            }
+          ],
+          "position": 3,
+          "topic": "the directory: glitch.casuconsulto.click \u00b7 kinesys.casuconsulto.click \u00b7 trackist.casuconsulto.click \u00b7 tunes.casuconsulto.click \u00b7 wordspace.casuconsulto.click \u2014 full hub at casuconsulto.click",
+          "type": "text"
         }
       ],
       "name": "start here",
@@ -110,7 +143,7 @@
         {
           "name": "showcase",
           "position": 0,
-          "topic": "post your wreckage \u2014 images, presets, before/afters",
+          "topic": "post your wreckage \u2014 images, presets, before/afters \u00b7 glitch.casuconsulto.click",
           "type": "text"
         },
         {
@@ -124,28 +157,70 @@
           "position": 2,
           "topic": "share stacks that worked; steal stacks that worked",
           "type": "text"
+        },
+        {
+          "name": "support",
+          "position": 3,
+          "topic": "broken thing? say what you did, what happened, what you expected",
+          "type": "text"
         }
       ],
-      "name": "the glitch",
+      "name": "gigglebitch",
       "position": 1
     },
     {
       "channels": [
         {
-          "name": "support",
+          "name": "kinesys",
           "position": 0,
-          "topic": "broken thing? say what you did, what happened, what you expected",
+          "topic": "lyric videos, kinetic type \u00b7 kinesys.casuconsulto.click",
+          "type": "text"
+        },
+        {
+          "name": "trackist",
+          "position": 1,
+          "topic": "tracker-shaped music making \u00b7 trackist.casuconsulto.click",
+          "type": "text"
+        },
+        {
+          "name": "la-playa",
+          "position": 2,
+          "topic": "the player and the pond \u00b7 tunes.casuconsulto.click",
+          "type": "text"
+        },
+        {
+          "name": "wordspace",
+          "position": 3,
+          "topic": "etymology graph, word roots as terrain \u00b7 wordspace.casuconsulto.click",
+          "type": "text"
+        },
+        {
+          "name": "toys",
+          "position": 4,
+          "topic": "rng, destroy-any-website, and whatever else is loose on the hub",
+          "type": "text"
+        }
+      ],
+      "name": "the lab",
+      "position": 2
+    },
+    {
+      "channels": [
+        {
+          "name": "devlog",
+          "position": 0,
+          "topic": "what shipped, what's next, what broke",
           "type": "text"
         },
         {
           "name": "feedback",
           "position": 1,
-          "topic": "feature wishes, papercuts, effect ideas",
+          "topic": "feature wishes, papercuts, effect ideas \u2014 all properties",
           "type": "text"
         }
       ],
-      "name": "help",
-      "position": 2
+      "name": "making",
+      "position": 3
     },
     {
       "channels": [
@@ -160,10 +235,16 @@
           "position": 1,
           "topic": "who are you, what do you break",
           "type": "text"
+        },
+        {
+          "name": "music",
+          "position": 2,
+          "topic": "what you're making and what you're hearing",
+          "type": "text"
         }
       ],
       "name": "hangout",
-      "position": 3
+      "position": 4
     },
     {
       "channels": [
@@ -213,11 +294,10 @@
             {
               "allow": [
                 "view_channel",
+                "send_messages",
                 "read_message_history"
               ],
-              "deny": [
-                "send_messages"
-              ],
+              "deny": [],
               "role": "mod"
             },
             {
@@ -281,17 +361,17 @@
           "role": "bot"
         }
       ],
-      "position": 4
+      "position": 5
     }
   ],
   "channels": [],
-  "name": "gigglebitch",
+  "name": "casuconsulto.click",
   "roles": [
     {
-      "name": "@everyone",
       "color": 0,
       "hoist": false,
       "mentionable": false,
+      "name": "@everyone",
       "permission_names": [
         "view_channel",
         "send_messages",

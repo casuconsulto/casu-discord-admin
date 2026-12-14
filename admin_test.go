@@ -26,7 +26,7 @@ func TestInvitePermissions(t *testing.T) {
 	}
 	// every permission the gigglebitch structure grants must be held by
 	// the bot, or discord 403s the role creation.
-	raw, err := os.ReadFile("config/gigglebitch-server.json")
+	raw, err := os.ReadFile("config/casuconsulto-server.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestStructureDryRunApplyIdempotent(t *testing.T) {
 	defer done()
 	ctx := context.Background()
 
-	raw, err := os.ReadFile("config/gigglebitch-server.json")
+	raw, err := os.ReadFile("config/casuconsulto-server.json")
 	if err != nil {
 		t.Fatal(err)
 	}
