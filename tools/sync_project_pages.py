@@ -20,6 +20,7 @@ its own voice (oz, dec 14 2026).
 import argparse
 import json
 import subprocess
+import time
 import sys
 import tempfile
 import urllib.request
@@ -146,14 +147,35 @@ def main():
             print(f"would create post: {title} tags={p.get('categories')}")
             created.append(title)
             continue
-        t = call("discord_thread_create", {
-            "channel_id": forum["id"], "name": title,
-            "message_content": seed_content(p),
-            "applied_tags": applied or None,
-            "auto_archive_duration": 10080,
-            "reason": "misc project-pages sync from hub registry (oz dec 14)"})
+        t = None
+        for attempt in range(20):
+            try:
+                t = call("discord_thread_create", {
+                    "channel_id": forum["id"], "name": title,
+                    "message_content": seed_content(p),
+                    "applied_tags": applied or None,
+                    "auto_archive_duration": 10080,
+                    "reason": "misc project-pages sync from hub registry (oz dec 14)"})
+                break
+            except SystemExit:
+                # rate limit / timeout: post may still have landed.
+                # re-check before retrying so we never duplicate.
+                print(f"  retry {attempt + 1} for {title} after 90s",
+                      flush=True)
+                time.sleep(90)
+                active = call("discord_threads_active_list",
+                              {"guild_id": GUILD_ID})
+                found = [x for x in (active or {}).get("threads", [])
+                         if x.get("parent_id") == forum["id"]
+                         and x["name"] == title]
+                if found:
+                    t = found[0]
+                    break
+        if t is None:
+            raise SystemExit(f"giving up on {title}")
         created.append(title)
-        print(f"created post: {title} -> {t['id']}")
+        print(f"created post: {title} -> {t['id']}", flush=True)
+        time.sleep(15)  # forum post creation rate-limits hard
 
     wanted = {p["title"][:100] for p in projects}
     drift = sorted(set(posts) - wanted)
