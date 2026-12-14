@@ -322,7 +322,21 @@ func (s *service) tools() map[string]toolFunc {
 				return nil, 400, &apiError{400, "name required"}
 			}
 			body := a.pick("name", "type", "auto_archive_duration", "invitable",
-				"rate_limit_per_user")
+				"rate_limit_per_user", "applied_tags")
+			// forum posts: discord requires a seed message object.
+			// content passes through as written — no signature tag
+			// (oz, dec 14 2026: tacitus account posts are tacitus's voice).
+			if msg, ok := a["message"].(map[string]any); ok {
+				content, _ := msg["content"].(string)
+				if strings.TrimSpace(content) == "" {
+					return nil, 400, &apiError{400, "message.content required"}
+				}
+				if len([]rune(content)) > maxMessageChars {
+					return nil, 400, &apiError{400, "message.content over 2000 chars"}
+				}
+				body["message"] = map[string]any{"content": content}
+				delete(body, "type")
+			}
 			path := "/channels/" + c + "/threads"
 			if msg := a.str("message_id"); msg != "" {
 				if !snowflakeRe.MatchString(msg) {
