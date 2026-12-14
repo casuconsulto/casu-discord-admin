@@ -499,7 +499,7 @@ func (c *controlCore) chatSystemPrompt(ctx context.Context, inv invoker, session
 		}
 		c.cacheMu.Unlock()
 	}
-	tokenState := "no token session: oz-related context is gated. if the request needs anything oz-related beyond the grounding below, set needs_oz_token=true, propose no commands, and say oz can present a token in this thread (`token casu_tok_...`)."
+	tokenState := "no token session: oz-related context is gated. routine server config is not oz-related and never needs a token. only if the request needs oz's private/personal context beyond the grounding below, set needs_oz_token=true, propose no commands, and say oz can present a token in this thread (`token casu_tok_...`)."
 	if session != nil && session.hasScope(ozPrivateScope) {
 		tokenState = "oz presented a context:oz-private token for this session: oz-related discussion is okayed for this session. you still hold no private material yourself; if answering needs actual private facts, propose an `ask tacitus ...` command instead of inventing them."
 	} else if session != nil {
@@ -571,6 +571,9 @@ func (c *controlCore) llmOnce(ctx context.Context, body map[string]any) (string,
 	}
 	req.Header.Set("authorization", "Bearer "+c.cfg.chat.apiKey)
 	req.Header.Set("content-type", "application/json")
+	// groq sits behind cloudflare bot management: some default client
+	// user agents get 403/1010 (urllib proven dec 14). name ourselves.
+	req.Header.Set("user-agent", "casu-discord-admin chat")
 	resp, err := (&http.Client{Timeout: 45 * time.Second}).Do(req)
 	if err != nil {
 		return "", 0, fmt.Errorf("llm unreachable: %v", err)
@@ -693,7 +696,12 @@ func (c *controlCore) runChat(ctx context.Context, inv invoker, text string) (st
 	if reply == "" {
 		reply = "noted."
 	}
-	if proposal.NeedsOzToken && (session == nil || !session.hasScope(ozPrivateScope)) {
+	// needs_oz_token with concrete config commands is contradictory
+	// (routine config is not oz-related; small models over-flag).
+	// the commands still need human confirm, so honor the proposal
+	// and ignore the flag; the gate applies when nothing is proposed.
+	if proposal.NeedsOzToken && len(proposal.Commands) == 0 &&
+		(session == nil || !session.hasScope(ozPrivateScope)) {
 		c.audit(inv, "chat-needs-token", "chat: "+truncateRunes(text, 200), 200, true)
 		return reply + "\n(that needs oz-related context, which is token-gated: oz presents a token in this private thread with `token casu_tok_...` — i delete the message, session is memory-only — or use `ask tacitus <text>` for the slow lane. nothing proposed.)", 200
 	}
