@@ -239,9 +239,9 @@
     {
       "channels": [
         {
-          "name": "off-topic",
+          "name": "hardchats",
           "position": 0,
-          "topic": "everything else",
+          "topic": "the general hangout \u2014 hard chats only",
           "type": "text"
         },
         {
