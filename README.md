@@ -41,6 +41,16 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
   audit-logged. hail/feed verbs drive casu-gitlog's loopback hmac
   `/control` flags. needs `DISCORD_PUBLIC_KEY` (oz portal paste) to
   answer real discord pings; 503 fail-closed until then.
+- ask lane (CONTROL-SPEC.md phase 2, dec 14 2026): `ask tacitus
+  <text>` / `/tacitus ask` escalates to tacitus-the-agent via
+  bidipoqo `/submit-machine` (dedicated machine bearer
+  `BIDIPOQO_SUBMIT_TOKEN`, copied from the bidipoqo env on the same
+  box by deploy.sh — never the ui passcode, no vm bridge needed).
+  origin `discord-control`, chain tightened to 3 turns/1800s, one
+  open ask per user, 2000-char cap. ack names the job id; a 30s
+  poller posts the reply headed `tacitus (agent, via bidipoqo):`
+  into the asker's config thread, surfaces needs-blocks in-thread
+  once, and posts failures labeled. healthz reports ask lane state.
 
 ## run
 

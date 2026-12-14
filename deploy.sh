@@ -43,6 +43,13 @@ if os.path.exists(path):
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
             existing[k.strip()] = v.strip()
+bidipoqo_token = existing.get("BIDIPOQO_SUBMIT_TOKEN", "")
+try:
+    for line in open("/home/ubuntu/bidipoqo/.env"):
+        if line.startswith("BIDIPOQO_SUBMIT_TOKEN="):
+            bidipoqo_token = line.split("=", 1)[1].strip() or bidipoqo_token
+except OSError:
+    pass
 if not existing.get("DISCORD_BOT_TOKEN"):
     raise SystemExit("DISCORD_BOT_TOKEN missing: install it via encrypted-paste handover first (SETUP.md)")
 lines = [
@@ -58,11 +65,17 @@ lines = [
     "DISCORD_PUBLIC_KEY=" + existing.get("DISCORD_PUBLIC_KEY", ""),
     "CONTROL_HMAC_SECRET=" + (existing.get("CONTROL_HMAC_SECRET") or secrets.token_hex(32)),
     "CONTROL_STATE_PATH=/home/ubuntu/casu-discord-admin/state/control.json",
+    # phase 2 ask lane: bidipoqo machine bearer copied from the
+    # bidipoqo service env on this same box (never printed, never the
+    # ui passcode). falls back to preserving an existing value.
+    "BIDIPOQO_URL=http://127.0.0.1:8004",
+    "BIDIPOQO_SUBMIT_TOKEN=" + bidipoqo_token,
 ]
 open(path, "w").write("\n".join(lines) + "\n")
 os.chmod(path, 0o600)
 print(".env written, mode 600; hmac secret " +
-      ("preserved" if existing.get("DISCORD_ADMIN_HMAC_SECRET") else "generated"))
+      ("preserved" if existing.get("DISCORD_ADMIN_HMAC_SECRET") else "generated") +
+      "; bidipoqo machine token " + ("installed" if bidipoqo_token else "MISSING (ask lane off)"))
 PYEOF
 REMOTE_EOF
 
