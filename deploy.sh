@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# PREP ONLY — do not hand-run. deploys go through the deployment
+# driver (~/workspace/deploy-budget/driver/deploy.py), preview/dev
+# default, prod flip is oz's. this script is the spec the driver's
+# manifest should encode, modeled on casu-mcp/deploy.sh. it also
+# needs a deploy-budget registry entry first (casu-mcp itself still
+# lacks one — flagged in SPEC.md, not invented here).
+#
+# shape: build static go binary -> rsync to ec2 -> .env assembled ON
+# THE BOX (token installed from oz's secure entry, hmac secret
+# generated once + preserved, mode 600, nothing printed) -> systemd
+# -> smoke test healthz + unsigned 401. NO dns, NO caddy: loopback
+# only, casu-mcp is the only caller.
+set -euo pipefail
+
+BOX=ubuntu@54.204.96.124
+KEY=/home/hatch/.ssh/bouncer-aws.pem
+REMOTE=/home/ubuntu/casu-discord-admin
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+echo "== build =="
+(cd "$HERE" && CGO_ENABLED=0 ~/workspace/go-toolchain/go/bin/go build -trimpath -o /tmp/casu-discord-admin .)
+
+echo "== rsync =="
+ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "$BOX" "mkdir -p $REMOTE/state && chmod 700 $REMOTE/state"
+rsync -az -e "ssh -i $KEY -o StrictHostKeyChecking=accept-new" \
+  /tmp/casu-discord-admin "$HERE"/casu-discord-admin.service \
+  "$HERE"/config "$HERE"/README.md "$HERE"/SETUP.md "$HERE"/SPEC.md \
+  "$BOX:$REMOTE"/
+
+echo "== .env (on the box; token must already be installed via secure entry) =="
+ssh -i "$KEY" "$BOX" bash -s <<'REMOTE_EOF'
+set -euo pipefail
+python3 - <<'PYEOF'
+import os, secrets
+path = "/home/ubuntu/casu-discord-admin/.env"
+existing = {}
+if os.path.exists(path):
+    for line in open(path):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            existing[k.strip()] = v.strip()
+if not existing.get("DISCORD_BOT_TOKEN"):
+    raise SystemExit("DISCORD_BOT_TOKEN missing: install it via secure entry first (SETUP.md)")
+lines = [
+    "# casu-discord-admin secrets — mode 600, never in git. written by deploy.",
+    "DISCORD_BOT_TOKEN=" + existing["DISCORD_BOT_TOKEN"],
+    "DISCORD_ADMIN_HMAC_SECRET=" + (existing.get("DISCORD_ADMIN_HMAC_SECRET") or secrets.token_hex(32)),
+    "DISCORD_ADMIN_ADDR=127.0.0.1:8010",
+    "DISCORD_ADMIN_AUDIT_LOG=/home/ubuntu/casu-discord-admin/state/audit.jsonl",
+]
+open(path, "w").write("\n".join(lines) + "\n")
+os.chmod(path, 0o600)
+print(".env written, mode 600; hmac secret " +
+      ("preserved" if existing.get("DISCORD_ADMIN_HMAC_SECRET") else "generated"))
+PYEOF
+REMOTE_EOF
+
+echo "== systemd =="
+ssh -i "$KEY" "$BOX" bash -s <<'REMOTE_EOF'
+set -euo pipefail
+sudo cp /home/ubuntu/casu-discord-admin/casu-discord-admin.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable casu-discord-admin.service >/dev/null
+sudo systemctl restart casu-discord-admin.service
+sleep 2
+sudo systemctl status casu-discord-admin.service --no-pager | head -8
+REMOTE_EOF
+
+echo "== smoke test (loopback) =="
+ssh -i "$KEY" "$BOX" 'curl -s http://127.0.0.1:8010/healthz; echo; curl -s -o /dev/null -w "unsigned tool call: %{http_code}\n" -X POST http://127.0.0.1:8010/v1/tools/whoami -d "{}"'
+echo "deploy done — next: casu-mcp env gets DISCORD_ADMIN_HMAC_SECRET (same value), then whoami/guilds/diff smoke via mcp"

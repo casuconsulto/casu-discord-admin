@@ -1,0 +1,67 @@
+# setup — discord admin bot
+
+two halves: the irreducible oz steps (only you can click these), then
+everything tacitus does. token never goes in chat, git, or a screenshot.
+
+## oz steps (~5 minutes)
+
+1. **create the server** (if you haven't): discord → `+` in the server
+   rail → create my own → name it (gigglebitch, presumably). you own it;
+   ownership matters, the bot can't outrank the owner and shouldn't.
+2. **create the application**: https://discord.com/developers/applications
+   → new application → name it something plainly admin-shaped and
+   distinct from `mu` (suggestion: `tacitus-admin` — your call, rename
+   anytime). this is a *separate* app from the gigglebitch bot on
+   purpose: public bot and admin bot never share a token.
+3. **bot user**: left sidebar → bot → add bot → confirm. then:
+   - **privileged gateway intents: leave all three OFF** (presence,
+     server members, message content). this service is rest-only, no
+     gateway connection at all, so it needs none of them. if a future
+     feature wants one, that's a new decision.
+   - public bot toggle: **off** (only you can add it to servers).
+   - requires oauth2 code grant: off.
+4. **token**: bot page → reset token → copy. **do not paste it in
+   chat.** hand it over through secure entry when tacitus asks (it goes
+   straight into the box env file, mode 600). if it ever leaks anywhere,
+   reset it on this page — that's the kill switch, old token dies
+   instantly.
+5. **invite**: replace `CLIENT_ID` with the application id (general
+   information page) and open:
+   `https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot&permissions=8`
+   permissions=8 is administrator, your explicit call dec 14 2026.
+   scope is `bot` only — no slash commands on this app, `/glitch`
+   stays on `mu`. pick the gigglebitch server, authorize.
+   plainly: an admin bot token is full control of the server. that's
+   why it only joins servers you own and the token lives in exactly
+   one mode-600 file.
+6. **role position**: server settings → roles → drag the bot's role up
+   near the top, below your own admin role, above `mod`. administrator
+   bypasses channel overwrites but not hierarchy: the bot still can't
+   manage roles above its own or act on you.
+7. tell tacitus: server created, bot invited, application id (that's
+   public, fine in chat), and hand over the token via secure entry.
+
+optional, your call: server settings → safety → require 2fa for
+moderation. several admin permissions only work on a 2fa-required
+server if the *owner* account has 2fa on.
+
+## tacitus steps (after oz's half)
+
+1. install the service on the ec2 box next to casu-mcp: binary +
+   systemd unit (`casu-discord-admin.service`), env file mode 600 with
+   the token + a generated hmac secret, loopback :8010, no dns, no
+   caddy — unreachable from outside the box by design. deploy through
+   the driver, preview/dev first; prod flip is oz's.
+2. casu-mcp gets the matching hmac secret in its env (preserve-list in
+   deploy.sh), `/discord` endpoint verified: unauthenticated 401,
+   list-tools, `discord_health`, `discord_whoami`, `discord_guilds_list`
+   showing the gigglebitch server.
+3. `discord_structure_diff` against `config/gigglebitch-server.json` —
+   oz reads the plan (creates/updates/orphans), renames anything he
+   wants renamed (free before first apply).
+4. oz approves → `discord_apply_structure` confirm=true. verify in the
+   client: categories, channels, overwrites (welcome read-only, back
+   room invisible to @everyone), roles. post the first message in
+   #welcome only if oz asks — it will carry the ` -- tacitus` tag.
+5. invite `mu` (the /glitch bot) separately with its own non-admin
+   permissions, and give it the `bot` role.

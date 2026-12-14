@@ -1,0 +1,23 @@
+[Unit]
+Description=casu-discord-admin — discord admin bot service (loopback, behind casu-mcp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/casu-discord-admin
+EnvironmentFile=/home/ubuntu/casu-discord-admin/.env
+ExecStart=/home/ubuntu/casu-discord-admin/casu-discord-admin
+Restart=on-failure
+RestartSec=3
+# the token in .env is administrator on oz's servers: keep the process
+# boxed in. loopback bind is enforced in code as well.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/casu-discord-admin/state
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

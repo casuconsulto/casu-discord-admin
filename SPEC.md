@@ -95,11 +95,30 @@ missing, never doubled, body truncated never the tag. list limits capped
 (messages ≤100, members ≤200, audit ≤100). ids validated as snowflakes
 before they reach a url path.
 
-## permissions: scoped integer, not Administrator
+## permissions: administrator, per oz
 
-invite integer: **1495118507191**. bits, each earning its place:
+oz overruled the scoped-permissions design dec 14 2026 ~01:41 cst,
+verbatim: "i mean i want it to has administrator privileges tho. lol."
+invite integer: **8** (administrator). settled, not relitigated.
 
-| bit | permission | why |
+the risk, stated once plainly: an administrator bot token is full
+control of every server the bot is in — channels, roles, members,
+messages, all of it, bypassing channel overwrites. so token hygiene is
+the whole game: token only in the box env file (mode 600), never in
+chat/git/logs/memory, bot only ever invited to servers oz owns, and
+resetting the token in the developer portal is the kill switch if it
+ever leaks. the separate-app separation and the tool-level guardrails
+(confirm gates, audit log, tacitus tag, dry-run apply) stay — those are
+ours, not discord's, and they're what stands between a stray tool call
+and a wrecked server.
+
+### the scoped alternative oz declined
+
+computed before the overrule, kept as documentation (and as the set
+`apply_structure`'s role grants are test-validated against, so a future
+downgrade stays a one-line change): integer **1497266253047**.
+
+| bit | permission | why it was in |
 |---|---|---|
 | 0 | create_instant_invite | invite_create |
 | 1 | kick_members | member_kick |
@@ -121,10 +140,14 @@ invite integer: **1495118507191**. bits, each earning its place:
 | 36 | create_private_threads | thread_create (private) |
 | 38 | send_messages_in_threads | message_send in threads |
 | 40 | moderate_members | member_timeout |
+| 6 | add_reactions | granted to community roles by apply_structure |
+| 18 | use_external_emojis | granted to community roles by apply_structure |
+| 31 | use_application_commands | granted to community roles (members need it for `/glitch`) |
 
-not granted: administrator (8) above all, plus mention_everyone,
-manage_webhooks, manage_expressions, voice permissions, priority speaker,
-tts. if a future tool needs a bit, the integer changes in this spec first.
+the last three were in the bot's own set because discord forbids
+granting a permission the granter doesn't hold — without them,
+`apply_structure` creating the gigglebitch roles would 403. under
+administrator that's moot.
 
 hierarchy limits discord enforces regardless: the bot's role must sit
 **above** every role it manages or assigns; it cannot grant permissions it
