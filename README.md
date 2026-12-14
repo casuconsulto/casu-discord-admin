@@ -2,7 +2,7 @@
 
 admin bot service for oz's discord servers — the hands behind
 casu-mcp's `/discord` endpoint. built dec 14 2026 so tacitus can run
-the gigglebitch server (channels, roles, moderation, structure) without
+the casuconsulto.click server (channels, roles, moderation, structure) without
 oz clicking through server settings like it's 2019.
 
 separate discord application from the public gigglebitch bot (`mu`,
@@ -22,14 +22,16 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
 - `POST /v1/tools/{name}` + `GET /healthz`. tool list in SPEC.md.
 - append-only hash-chained audit log (jsonl): every mutating call,
   including rejected ones; args hashed, never stored raw.
-- destructive tools (delete/kick/ban/unban) require `confirm=true` and
-  a non-empty `reason`, enforced in the service. `apply_structure` is
-  dry-run unless confirmed, idempotent by name, and never deletes —
-  orphans are reported, left untouched.
-- message send always ends with ` -- tacitus` (bouncer precedent),
+- 141 tools: comprehensive discord admin surface (oz: "include all of
+  the actions that the bot might do") — guild/self edit, reactions,
+  bulk delete, webhooks (tokens stored service-side, redacted),
+  emojis/stickers, events, automod, dm, command registration, the lot.
+  destructive tools require `confirm=true` + non-empty `reason`,
+  enforced in the service. `apply_structure` is dry-run unless
+  confirmed, idempotent by name, and never deletes.
+- message sends always end with ` -- tacitus` (bouncer precedent),
   appended server-side, never doubled.
-- no guild delete, no ownership transfer, no dm/group-dm (bots can't
-  join group dms anyway), no bulk delete, no webhooks.
+- no guild delete, no ownership transfer; bots can't join group dms.
 
 ## run
 
@@ -44,12 +46,12 @@ see `.env.example`, `casu-discord-admin.service`, `deploy.sh` (prep
 only — deploys go through the deployment driver, preview/dev default,
 prod flip is oz's).
 
-## gigglebitch server
+## casuconsulto.click server
 
-`config/gigglebitch-server.json` is the declarative structure proposal:
-start-here (welcome/rules/announcements, read-only for members), the
-glitch (showcase/bot-commands/presets), help, hangout, and a mod-only
-back room; roles @everyone/admin/mod/artist/member/bot. diff it with
+`config/casuconsulto-server.json` is the declarative structure:
+start-here, gigglebitch (showcase/bot-commands/presets/support), the
+lab, making, hangout, and a mod-only back room; roles
+@everyone/admin/mod/artist/member/bot. diff it with
 `discord_structure_diff`, apply with `discord_apply_structure`
 confirm=true after oz approves the plan.
 
@@ -65,5 +67,7 @@ go test ./...
 
 fake discord via httptest: auth accept/reject/replay, audit chain,
 429 retry, tag enforcement, destructive confirm gate, structure
-dry-run/apply/idempotency/orphans, and a check that every permission
-the gigglebitch structure grants is in the documented scoped set.
+dry-run/apply/idempotency/orphans, guild/self edit image validation,
+endpoint-table tiers + call shapes, webhook token redaction/store,
+attachment multipart, token-decrypt roundtrip, and a check that every
+permission the structure grants is in the documented scoped set.

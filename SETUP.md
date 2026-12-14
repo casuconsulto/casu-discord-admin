@@ -6,7 +6,7 @@ everything tacitus does. token never goes in chat, git, or a screenshot.
 ## oz steps (~5 minutes)
 
 1. **create the server** (if you haven't): discord → `+` in the server
-   rail → create my own → name it (gigglebitch, presumably). you own it;
+   rail → create my own → name it casuconsulto.click (gigglebitch is a section). you own it;
    ownership matters, the bot can't outrank the owner and shouldn't.
 2. **create the application**: https://discord.com/developers/applications
    → new application → name it something plainly admin-shaped and
@@ -34,16 +34,18 @@ everything tacitus does. token never goes in chat, git, or a screenshot.
    - save. (if save throws the private-application error above, step 3
      didn't stick — installation → install link → none → save, retry.)
 5. **token**: bot page → reset token → copy. **do not paste it in
-   chat.** hand it over through secure entry when tacitus asks (it goes
-   straight into the box env file, mode 600). if it ever leaks anywhere,
-   reset it on this page — that's the kill switch, old token dies
-   instantly.
+   chat.** tacitus sends `tools/token-handover/token-paste.html`; check
+   the fingerprint on the page matches the one in chat, paste the token
+   there, paste the resulting `casu-discord-token:v1:…` ciphertext in
+   chat. it decrypts straight into the mode-600 env. if the token ever
+   leaks anywhere, reset it on this page — that's the kill switch, old
+   token dies instantly.
 6. **invite**: replace `CLIENT_ID` with the application id (general
    information page) and open:
    `https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot&permissions=8`
    permissions=8 is administrator, your explicit call dec 14 2026.
    scope is `bot` only — no slash commands on this app, `/glitch`
-   stays on `mu`. pick the gigglebitch server, authorize.
+   stays on `mu`. pick the casuconsulto.click server, authorize (and any other server of yours you want it in).
    plainly: an admin bot token is full control of the server. that's
    why it only joins servers you own and the token lives in exactly
    one mode-600 file.
@@ -52,7 +54,7 @@ everything tacitus does. token never goes in chat, git, or a screenshot.
    bypasses channel overwrites but not hierarchy: the bot still can't
    manage roles above its own or act on you.
 8. tell tacitus: server created, bot invited, application id (that's
-   public, fine in chat), and hand over the token via secure entry.
+   public, fine in chat), and hand over the token via the encrypted-paste page.
 
 optional, your call: server settings → safety → require 2fa for
 moderation. several admin permissions only work on a 2fa-required
@@ -68,8 +70,8 @@ server if the *owner* account has 2fa on.
 2. casu-mcp gets the matching hmac secret in its env (preserve-list in
    deploy.sh), `/discord` endpoint verified: unauthenticated 401,
    list-tools, `discord_health`, `discord_whoami`, `discord_guilds_list`
-   showing the gigglebitch server.
-3. `discord_structure_diff` against `config/gigglebitch-server.json` —
+   showing the casuconsulto.click server.
+3. `discord_structure_diff` against `config/casuconsulto-server.json` —
    oz reads the plan (creates/updates/orphans), renames anything he
    wants renamed (free before first apply).
 4. oz approves → `discord_apply_structure` confirm=true. verify in the

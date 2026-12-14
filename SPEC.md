@@ -3,10 +3,11 @@
 oz, dec 14 2026 ~01:37 cst: "build the admin bot and mcp tools for it. i am
 going to create a discord server for gigglebitch."
 
-status: building same turn (spec means build). not deployed. no token exists
-yet; nothing here touches a live server until oz creates the application,
-supplies the token through secure entry, invites the bot, and approves the
-first structure apply.
+status: built dec 14 2026, comprehensive surface landed same day (141
+tools). application 1581938477883199589 created by oz, token handed over
+via encrypted paste (below) and validated; bot invited with administrator
+to the new casuconsulto.click server and oz's other existing server.
+structure apply still gated on oz approving the dry-run diff.
 
 ## why a separate application
 
@@ -19,8 +20,8 @@ with its own token**, on purpose:
   of both, and revoking one doesn't kill the other.
 - admin permissions (manage channels/roles, ban, kick) never ride along
   with the fun bot. least privilege per application, not per hope.
-- bots cannot join group dms. this surface is guild channels and threads
-  only — no dm tools, no group-dm tools, by construction.
+- bots cannot join group dms. dm tools exist (explicit-ask, tagged);
+  group dms are impossible for bots, by construction.
 
 ## architecture
 
@@ -64,36 +65,44 @@ muse ──oauth──> casu-mcp /discord (python module, existing chassis)
 
 ## tool surface
 
-reads: `discord_health`, `discord_whoami`, `discord_guilds_list`,
-`discord_guild_get`, `discord_channels_list`, `discord_channel_get`,
-`discord_roles_list`, `discord_messages_list`, `discord_message_get`,
-`discord_threads_list`, `discord_invites_list`, `discord_members_list`,
-`discord_member_get`, `discord_audit_log`, `discord_structure_diff`
-(dry-run).
+141 tools (oz dec 14 2026 ~01:52 cst: "include all of the actions that
+the bot might do"), mirrored 1:1 in casu-mcp as `discord_*` and in the
+connector allowlist; `tools/generate_mirror.py` regenerates the mirror
+from the go endpoint table so the surfaces can't drift.
 
-writes (oz's explicit ask only, in tool descriptions and server-side):
-`discord_channel_create/edit/reorder`, `discord_role_create/edit`,
-`discord_role_assign/remove`, `discord_overwrite_set/clear`,
-`discord_message_send/edit/pin/unpin`, `discord_thread_create/archive`,
-`discord_invite_create`, `discord_member_timeout` (incl. clear),
-`discord_member_nickname`, `discord_apply_structure`.
-
-destructive (additionally require `confirm=true` **and** a non-empty
-`reason`, enforced in the go service, not just described):
-`discord_channel_delete`, `discord_role_delete`, `discord_message_delete`,
-`discord_invite_delete`, `discord_member_kick`, `discord_member_ban`,
-`discord_member_unban`.
-
-deliberately absent: guild delete, ownership transfer, dm/group-dm,
-webhook management, bulk message delete, anything voice. adding one is a
-new decision, not a config flag.
+- core: health/whoami/guilds, channels/roles/overwrites, messages,
+  threads, invites, members/moderation, audit log, structure diff/apply.
+- guild/self edit: server name/description/icon/banner, bot profile
+  username/avatar/banner (images base64 in args, data uri built
+  server-side, magic-byte + 1mb validation, no url fetching; guild
+  banner is boost-gated by discord, rejection surfaces plainly).
+- comprehensive (`tools_extra.go`, table-driven): guild
+  preview/vanity/widget/welcome/onboarding/templates/integrations/
+  voice-regions/leave, bans/prune (count first)/voice edit, pins/
+  bulk-delete/crosspost/reactions/polls, thread membership + archived
+  lists, channel follow/typing, webhooks, emojis/stickers (multipart),
+  scheduled events/stages, automod, soundboard, user/dm, application
+  command registration, invite/role get, role reorder, rich/attachment
+  message sends.
+- tiers: reads free; writes only on oz's explicit ask (tool
+  descriptions); destructive require `confirm=true` + non-empty
+  `reason`, enforced in the go service. everything mutating is
+  audit-logged, args hashed.
+- webhook tokens are secrets: stored service-side at create
+  (`DISCORD_ADMIN_WEBHOOK_STORE`, mode 600), redacted recursively from
+  every response, never in args/audit/logs; execute only works for
+  webhooks this service created, foreign ones error plainly.
+- application commands can be registered but this rest-only service
+  cannot receive interactions — registered commands will not reply.
+  soundboard send needs voice presence rest-only can't provide.
+- deliberately absent: guild delete, ownership transfer (api forbids
+  bots), gateway/intent features, user-oauth surfaces.
 
 guardrails, bouncer precedent: mutating tools only on oz's explicit ask in
-the current conversation; message send is one message per call, capped at
-2000 chars, and always ends with ` -- tacitus` appended server-side if
-missing, never doubled, body truncated never the tag. list limits capped
-(messages ≤100, members ≤200, audit ≤100). ids validated as snowflakes
-before they reach a url path.
+the current conversation; message sends are one message per call, capped
+at 2000 chars, and always end with ` -- tacitus` appended server-side if
+missing, never doubled, body truncated never the tag. list limits capped.
+ids validated as snowflakes before they reach a url path.
 
 ## permissions: administrator, per oz
 
@@ -169,10 +178,15 @@ declarative json (roles, categories, channels, overwrites by role name,
   per-object tool call.
 - overwrites resolve role names to ids after roles exist; unknown role
   names fail the plan before anything mutates.
-- first consumer: `config/gigglebitch-server.json` in the admin repo —
-  small glitch-art community structure (welcome/rules, announcements,
-  showcase, help, bot-commands for `/glitch`, feedback, off-topic,
-  mod-only category; admin/mod/artist/member/bot roles).
+- first consumer: `config/casuconsulto-server.json` — oz decided dec 14
+  ~01:50 cst the server is casuconsulto.click-oriented with gigglebitch
+  as one section, so it extends to other properties easily: start here
+  (welcome/rules/announcements/projects directory), gigglebitch
+  (showcase/bot-commands/presets-and-recipes/support), the lab
+  (kinesys/trackist/la-playa/wordspace/toys), making, hangout, back
+  room (mod-only); admin/mod/artist/member/bot roles, @everyone can
+  chat by default. public-facing server: recovery/personal material
+  stays out, same boundary as everywhere else.
 
 ## deployment shape (prep only this turn)
 
@@ -182,8 +196,24 @@ outside the box by design. preview/dev default; prod flip is oz's.
 deploy goes through the deployment driver like everything else; flag:
 casu-mcp itself still has no deploy-budget registry entry, and this
 service will need one too — bootstrap is a registry decision, not invented
-here. token installation happens at deploy time from oz's secure entry,
-never through chat.
+here. token installation at deploy time from the mode-600 env in
+`.secrets/` (below), never through chat.
+
+## token handover (encrypted paste)
+
+the muse secure vault can't deliver a token into the box env (and can't
+format discord's `Bot <token>` header), so handover is an encrypt-only
+static page (`tools/token-handover/token-paste.html`, zero external
+resources): oz pastes the token in his browser, webcrypto rsa-oaep-2048/
+sha-256 encrypts it to a keypair whose private half lives mode 600 in
+`.secrets/` (gitignored, never committed), and only the
+`casu-discord-token:v1:…` ciphertext crosses chat. fingerprint (sha256 of
+spki) is the trust anchor oz compares before pasting:
+`6eae 098c 6557 c699 5e74 eaa1 4b14 e2d5 6f7a a5ce 8af2 5f62 ae51 a634
+1dd8 a668`. `cmd/token-decrypt` decrypts from stdin/file (never argv,
+never prints the token), validates via `GET /users/@me` reporting
+username/id only, and upserts the env file mode 600. done dec 14: oz
+pasted ciphertext, validated tacitus/1581938477883199589/bot=true.
 
 ## setup gotcha (oz hit it live, dec 14 2026 ~01:47 cst)
 
@@ -201,9 +231,9 @@ install link is only the portal-generated one.
 
 - bot display name/avatar for the new application (suggestion in SETUP.md:
   something plainly admin-shaped, distinct from `mu`).
-- whether the gigglebitch structure's role/channel names are right —
-  proposal is ready to diff, renaming before first apply is free.
+- whether the casuconsulto structure's role/channel names are right —
+  dry-run diff first, oz approves before apply.
 - server-wide 2fa: several of these permissions require the *owner*
   account to have 2fa if the guild enables server-wide 2fa. oz's call.
-- when to deploy: after token + invite, tacitus installs and smoke-tests
-  (whoami, guilds, dry-run diff), oz approves the real apply.
+- deploy timing/shape: preview/dev first, prod flip oz's; registry
+  entry for this service + casu-mcp still owed.
