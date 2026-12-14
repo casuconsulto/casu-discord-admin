@@ -206,6 +206,13 @@
           "position": 4,
           "topic": "rng, destroy-any-website, and whatever else is loose on the hub",
           "type": "text"
+        },
+        {
+          "name": "project-pages",
+          "overwrites": [],
+          "position": 5,
+          "topic": "one post per project on the hub \u2014 what it is, where to open it, talk about it there",
+          "type": "forum"
         }
       ],
       "name": "the lab",
@@ -295,19 +302,6 @@
       ],
       "name": "hangout",
       "position": 4
-    },
-    {
-      "channels": [
-        {
-          "name": "project-pages",
-          "overwrites": [],
-          "position": 0,
-          "topic": "one post per project on the hub \u2014 what it is, where to open it, talk about it there",
-          "type": "forum"
-        }
-      ],
-      "name": "misc",
-      "position": 5
     },
     {
       "channels": [
@@ -424,7 +418,7 @@
           "role": "bot"
         }
       ],
-      "position": 6
+      "position": 5
     }
   ],
   "channels": [],
