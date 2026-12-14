@@ -15,8 +15,8 @@ import (
 // reads are free (still hmac-signed); writes are audited; destructive
 // writes additionally require confirm=true and a non-empty reason,
 // enforced here in the service, not just described in the mcp layer.
-// no guild delete, no ownership transfer, no dm/group-dm (bots can't),
-// no bulk delete, no webhooks. adding one is a new decision.
+// no guild delete, no ownership transfer. comprehensive surface in
+// tools_extra.go; guild/self edit in guild_edit.go.
 
 type args map[string]any
 
@@ -206,6 +206,8 @@ func (s *service) tools() map[string]toolFunc {
 			g, err := a.id("guild_id")
 			return "/guilds/" + g + "?with_counts=true", err
 		}, nil),
+		"guild_edit":     s.guildEdit,
+		"self_edit":      s.selfEdit,
 		"channels_list":  call("GET", guild("/channels"), nil),
 		"channel_get":    call("GET", channel(""), nil),
 		"channel_create": call("POST", guild("/channels"), channelBody),
