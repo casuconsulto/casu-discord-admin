@@ -337,7 +337,30 @@ longer listed, allam-2-7b arabic-focused); key copied on-box from
 the kinesys env by deploy.sh (bidipoqo-token pattern, never
 printed); swap is env only (`CHAT_API_BASE`/`CHAT_API_KEY`/
 `CHAT_MODEL`, any openai-compatible endpoint, preserved across
-deploys). cost/latency stated in-thread on `chat on`/`chat status`
+deploys). **model picker (oz dec 14 ~13:46 cst, default ratified):**
+`model` verb lists current/default + chat-capable catalog fetched
+live from the configured endpoint's `/models` (1h cache,
+stale-on-error, current+default fallback; whisper/tts/guard/
+safeguard/embed/orpheus etc filtered by modalities + id heuristics),
+`model <name|number>` swaps, `model default` resets to
+`openai/gpt-oss-20b`. pick persists in `state/control.json`
+(mode 600, deploy never overwrites state); precedence persisted
+pick > `CHAT_MODEL` env bootstrap > built-in default. next chat
+turn uses the pick; a pick that vanishes from the catalog (or
+errors) falls back to default for that turn with an in-thread
+note, never a hard failure. unknown names refused with nearest
+matches. not destructive (no confirm; gated + audited, reversible,
+touches nothing in the guild). `/tacitus model` carries catalog
+choices when they fit discord's 25 cap (live dec 14: 4 chat models
+of 11 listed — allam-2-7b, gpt-oss-120b, gpt-oss-20b,
+qwen/qwen3.8-27b — choices registered + read back), else free
+string + validation. picker lists the configured endpoint only;
+multi-provider picking out of scope, provider swap stays env.
+proof: unit suite (list/filter/set-by-name+number/unknown/
+reset/persist-across-core/gate/vanished-fallback/catalog-down/
+slash choices), real groq turn on gpt-oss-120b from the box
+(0.16s), persisted-pick + restart healthz round-trip, left on
+default; oz's own `model` in thread/slash is the human proof. cost/latency stated in-thread on `chat on`/`chat status`
 (~a second a turn, fractions of a cent, free-tier eligible; live
 proof turn 0.31s / 619 tokens). prompt-injection posture: thread
 text is data in the system prompt, and structurally the worst case
@@ -447,7 +470,8 @@ trigger the verb, so no seeded execution was faked.
 ## open oz calls
 
 1. role gate: literal same-or-higher (default) vs admin/mod roles.
-2. phase 3 model choice (when phase 3 starts).
+2. ~~phase 3 model choice~~ resolved dec 14: gpt-oss-20b default,
+   picker verb swaps within the configured endpoint.
 3. hail/feed control channel shape (admin→gitlog hmac endpoint vs
    polled config) — tacitus picks smaller unless oz cares.
 4. verb additions beyond v1 table (e.g. announce, pin, purge) —
