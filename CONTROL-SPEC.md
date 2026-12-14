@@ -1,0 +1,327 @@
+# tacitus discord bot — control/configuration surface spec v0
+
+oz, dec 14 2026 ~11:24–11:26 cst:
+
+> "i think for your bot it should expose a control/configuration surface
+> via slash commands and also be able to invoke a conversational
+> configuration surface in a private thread with users who are at the
+> same or higher role than it"
+>
+> "by conversational i mean that it should be keyword based. not an
+> llm. just to be clear. but it can be a private thread where all the
+> work can be done, or slash commands wherever else"
+>
+> "we can also include a bidipoqo thing for accessing you but it by
+> its very nature will be slow. and then later on i want to include an
+> llm aspect to the configuration dialogue etc. having a reactive
+> admin bot would be kinda cool"
+
+status: spec only, dec 14 2026. spec-means-build: on oz's go this
+builds phase by phase below, no second ask per phase boundary except
+where an open call is named.
+
+## what exists today (grounding)
+
+- **casu-discord-admin** (`ozmos343/casu-discord-admin`, go stdlib,
+  ec2 loopback 127.0.0.1:8023): holds the tacitus bot token (env,
+  mode 600), 141 rest tools behind hmac-signed calls from casu-mcp,
+  hash-chained audit jsonl, destructive tools require confirm+reason
+  in-service. rest-only: no gateway, no intents, cannot receive
+  interactions today. guilds: casuconsulto.click
+  `1581939894119301251` (administrator, managed tacitus role
+  position 2) and oz's other server `418977829053661196` (hands-off).
+- **casu-gitlog** (go, ec2 loopback 127.0.0.1:8024, caddy
+  `api.casuconsulto.click/gitlog/*`): github push receiver + two
+  120s pollers (blog feed, join hailer) posting as tacitus with
+  mode-600 state files. proves the poll-and-post shape.
+- **casu-mcp discord module**: the agent-facing mirror of the 141
+  tools. stays the full surface; this spec does not shrink it.
+- **bidipoqo**: wake system; vm-side local publisher signs freeform
+  jobs into `~/hooks/spool/in/`, results in `~/hooks/spool/out/`,
+  chains with needs/continuation, origin labels signed into the
+  manifest. web api submit is passcode-gated (passcode is not an
+  api key; never stored in files/env/logs — connector rule).
+
+## design in one paragraph
+
+one deterministic keyword command core — a table mapping verb →
+argument parser → admin operation → reply formatter — with two
+front doors: slash subcommands (http interactions endpoint,
+ephemeral replies, usable anywhere) and a private thread where the
+same verbs are typed as plain text and answered diff-style. no llm
+anywhere in phase 1; unknown input gets nearest matches + help,
+never a guess. every command is role-gated per invocation and
+audit-logged. later phases bolt onto the same core: a bidipoqo
+escalation verb that reaches tacitus-the-agent (slow by nature),
+then an llm dialogue layer that may only *propose* keyword commands
+for human confirmation.
+
+## where it lives (decision)
+
+**extend casu-discord-admin**, not casu-gitlog, not a new service.
+
+- the command core executes admin operations; casu-discord-admin
+  already owns the token, the tool implementations, confirm+reason
+  enforcement, and the audit chain. a second service would duplicate
+  token custody or re-implement hmac plumbing to call the first.
+- casu-gitlog is a feed service; config control is not a feed.
+  its pollers stay there. (hail/feed on/off verbs below therefore
+  need a small control channel admin→gitlog: a shared state file is
+  not possible across services cleanly, so gitlog gains a loopback
+  `POST /control/{hail,blog,gitlog}` hmac-signed with a new shared
+  secret, or the flags move to a config endpoint gitlog polls.
+  build picks the smaller; either way loopback-only.)
+- new surface in casu-discord-admin:
+  - `POST /interactions` — discord http interactions (public via
+    caddy, signature-verified; see security).
+  - thread poller goroutine — 120s rest polling of registered
+    config threads, same shape as gitlog's pollers.
+  - command core package (`control.go` + tests) shared by both.
+- caddy route: `api.casuconsulto.click/discord/interactions` →
+  127.0.0.1:8023/interactions, POST only. everything else on the
+  service stays loopback-only; caddy must not expose /v1/tools.
+- slash commands registered guild-scoped to casuconsulto.click
+  only (instant propagation, no global surface): one root command
+  `/tacitus` with subcommands mirroring the verb table, plus
+  `/config` as the thread opener alias. registration via existing
+  application-command tools; command definitions generated from the
+  verb table so slash and keyword grammar cannot drift.
+
+## role gate
+
+oz's words: "users who are at the same or higher role than it."
+
+- literal reading: invoker's highest role position >= tacitus's
+  highest role position (currently 2, administrator), or guild
+  owner. today that is oz and effectively nobody else.
+- alternative reading: admin/mod roles (the config's human roles).
+- **default: literal + owner**, checked per command invocation
+  (not just at thread open; roles change), on both surfaces.
+  read-only verbs (`status`, `help`) use the same gate in v1 —
+  simpler, and config state is not public information.
+- open oz call #1: literal vs admin/mod. switching later is a
+  config flag (`CONTROL_GATE=literal|roles`), not a redesign.
+- denied invocations: ephemeral/thread reply "not for you" +
+  audit entry. no silent drops (silence reads as broken).
+
+## verb table v1 (config-shaped subset)
+
+deliberately not all 141 tools. full surface stays casu-mcp.
+
+| verb | args | effect | destructive |
+|---|---|---|---|
+| `help` | [verb] | verb list / one verb's grammar | no |
+| `status` | — | feeds on/off, hail on/off+text, locks summary, uptime, last audit seq | no |
+| `lock` | #channel | @everyone deny send/thread-create/send-in-threads (377957124096), reactions untouched | no |
+| `unlock` | #channel | clear that @everyone overwrite | confirm |
+| `hail` | on\|off | join hailer enable/disable | no |
+| `hail text` | "template" | set hail template; must contain `{user}`; length-capped | no |
+| `feed` | blog\|gitlog on\|off | feed poller/receiver enable/disable | no |
+| `slowmode` | #channel seconds | set rate_limit_per_user (0 = off) | no |
+| `topic` | #channel "text" | set channel topic | no |
+| `role color` | @role #rrggbb | role color cosmetic | no |
+| `role name` | @role "name" | role rename cosmetic; refuses `admin`/`tacitus`/`mu` collisions | confirm |
+| `config` | — | open (or reopen) caller's private config thread | no |
+| `close` | — | archive caller's config thread (thread surface only) | no |
+
+grammar rules:
+
+- case-insensitive verbs; channel/role args accept discord
+  mentions (`<#id>`, `<@&id>`) or bare names resolved against the
+  guild (ambiguous name → error listing candidates, never pick).
+- quoted strings for text args; unquoted trailing text accepted
+  where the verb takes one text arg.
+- replies are diff-style, one message:
+  `locked #git-log: @everyone send/threads denied (was: open)`.
+  no-op state says so: `#git-log already locked, nothing changed`.
+- destructive verbs (`unlock`, `role name`, and anything added
+  later with the flag) echo the exact pending action and require
+  the keyword `confirm` as the next message/command within 120s,
+  same user, same surface. anything else cancels. reason string
+  recorded in audit: `discord control: <user> via <surface>`.
+- unknown verb/args: nearest-match suggestions (edit distance)
+  + `help` pointer. never execute a guess.
+- every execution, denial, and cancellation audit-logged into the
+  existing hash chain with surface, user id, verb, args (text args
+  truncated), result.
+
+## surface 1: slash commands
+
+- `/tacitus <verb> [options]` subcommands generated from the verb
+  table; `/config` opens the private thread.
+- replies ephemeral (flag 64) except `config`, whose reply names
+  the created thread. destructive slash verbs use a confirm button
+  component (interaction) instead of the keyword — same 120s
+  window, same user check.
+- ack within discord's 3s window: role check + parse are local;
+  execution may defer (type 5) then edit the original response.
+- guild allowlist enforced before anything else (below).
+
+## surface 2: private config thread
+
+- opened by `/config` or `config` verb; private thread (type 12)
+  under #bot-log (back room, invisible to @everyone) named
+  `config-<username>`, invoker added, auto-archive 24h. one open
+  config thread per user; reopening unarchives the same thread so
+  history persists.
+- who can be added: only users passing the role gate; bot refuses
+  `add` of anyone else (there is no add verb in v1; manual adds by
+  oz are his business, but commands from non-gated users in the
+  thread are denied + audited).
+- thread poller: every 120s, list registered config threads,
+  fetch messages after per-thread cursor (mode-600 state file,
+  same pattern as gitlog), ignore bot's own messages, parse each
+  human message as one command (multi-line = one command per line,
+  executed in order, one reply per command). cursor advances only
+  after replies post; failures retry next cycle without
+  re-executing (command ids = message ids, deduped in state).
+- latency ~0–120s per command, stated in the thread's opening
+  message so nobody thinks it's broken: "keyword config. i check
+  here every couple minutes. `help` for verbs."
+- opening message also states the gate and that everything is
+  audit-logged.
+
+## phase 2: bidipoqo escalation (`ask`)
+
+verb: `ask tacitus <text>` in thread, `/tacitus ask text:...`
+slash. reaches tacitus-the-agent, slow by nature (minutes, not
+seconds), labeled as such.
+
+- submission path is the design problem: the local publisher lives
+  on the vm (signing key + spool), the bot service lives on ec2,
+  and the web api submit is passcode-gated with a hard rule against
+  storing the passcode. options, build picks after a spike:
+  a. vm-side bridge: small poller on the vm (cron/hook) reading a
+     queue the ec2 service writes via an existing authenticated
+     channel, submitting through the local publisher with
+     `origin=discord-control`, then posting the result back through
+     casu-mcp discord tools into the thread.
+  b. ec2 service submits via bidipoqo web api with a dedicated
+     machine credential if `/submit-machine` supports one that is
+     not the passcode (verify; do not assume).
+  default assumption: (a). no passcode in any env file, ever.
+- job text framing: prefix stating origin (discord config thread,
+  user, guild), the ask verbatim, and the boundary: answer posts
+  back into a discord thread visible to gated users; no recovery,
+  health, or private material in the reply; if the ask needs that,
+  reply says so and stops.
+- thread flow: immediate ack from the bot ("sent to tacitus,
+  job bp-…, this is the slow lane — minutes, maybe longer"),
+  result posted when the chain completes, clearly headed
+  `tacitus (agent, via bidipoqo):` vs keyword replies which are
+  unadorned bot voice. chain needs/continuation handled by the
+  existing bidipoqo machinery; a needs-block that requires oz
+  surfaces in-thread as a question, not silent stall.
+- rate limit: one open ask per user, max text length 2000 chars
+  (web cap parity), turn cap tightened for this origin.
+- audit: job id + user + timestamps; ask text truncated in audit.
+
+## phase 3: llm dialogue layer (sketch only)
+
+later, oz's call to start. shape fixed now so phases 1–2 don't
+paint it into a corner:
+
+- llm sits in front of the keyword core, never beside it: freeform
+  text in the config thread → llm proposes one or more keyword
+  commands (exact grammar) → bot echoes the proposal → human
+  `confirm` executes through the same core, gate, and audit.
+  no freeform execution path exists to abuse.
+- keyword input keeps working verbatim (parser first; llm only on
+  parse failure or explicit `chat` mode toggle).
+- model choice open (open oz call #2): harness providers exist;
+  a small/fast model suffices for grammar translation. cost and
+  latency stated in-thread when enabled.
+- prompt-injection posture: thread content is data; the llm's
+  output is constrained to the verb table by construction
+  (proposal must parse), and confirm is human. worst case is a
+  bad proposal a human declines.
+
+## explicitly out of scope / phase-gated
+
+- **part/leave messages**: impossible without gateway +
+  privileged GUILD_MEMBERS intent (member list 403s, no system
+  message, audit log covers kick/ban only). gated on oz flipping
+  the intent in the portal and mu (gateway bot) hosting the
+  listener; then hailer can also go instant and the poller
+  retires. not in any phase above.
+- full 141-tool exposure via discord: no. casu-mcp remains that
+  surface.
+- cult server (`418977829053661196`): explicitly out. guild
+  allowlist contains casuconsulto.click only; commands elsewhere
+  are refused + audited even though the bot is administrator there.
+- dm surface: no. thread + slash only.
+
+## security
+
+- **interactions endpoint**: verify ed25519 signature
+  (`X-Signature-Ed25519` over timestamp+body) against the
+  application public key on every request; reject stale timestamps
+  (>5 min) as replay protection; type-1 ping → pong only after
+  verification. public key is public — env/config, not a secret.
+  unsigned/badly-signed → 401, counted, rate-limited at caddy.
+- **guild allowlist** checked before parse: casuconsulto.click
+  only v1.
+- **role gate** per command (above), owner always passes.
+- **rate limits**: per-user command cap (e.g. 20/min slash,
+  thread poll naturally bounds thread surface), global cap on
+  interactions endpoint, 429s from discord honored as today.
+- **confirm+reason** for destructive verbs, same in-service
+  enforcement style as existing tools; confirm window 120s,
+  single-use, bound to user+surface+exact pending action hash.
+- **audit**: existing hash-chained jsonl; control commands are
+  entries like tool calls, with surface + user. no new log to
+  forget to check.
+- **secrets**: bot token stays ec2 env mode 600; interactions add
+  no secret (public key only); admin→gitlog control secret mode
+  600 both ends; bidipoqo passcode never stored anywhere;
+  publisher key never leaves the vm.
+- **thread privacy**: private thread under back-room #bot-log;
+  thread membership is not the gate — per-command role check is,
+  so a manually-added non-gated user still cannot execute.
+- **content boundaries**: nothing from oz's recovery/health/
+  private material enters discord through any phase; phase 2 job
+  framing states it, phase 3 llm gets no such context to leak.
+- **failure mode**: if the interactions endpoint or poller dies,
+  discord config stops working and nothing else does; casu-mcp
+  surface unaffected. healthz reports poller last-cycle + endpoint
+  signature-failure count.
+
+## oz portal checklist (only oz can do these)
+
+1. developer portal → tacitus application
+   (`1581938477883199589`) → general information: copy the
+   **public key**, hand it to tacitus (it's public; chat is fine).
+2. after tacitus deploys the endpoint and gives the url: set
+   **interactions endpoint url** to
+   `https://api.casuconsulto.click/discord/interactions` and save
+   (discord sends a signed ping; save succeeds only if verification
+   works — that's the proof).
+3. nothing else. no intents to flip for phases 1–3. (members
+   intent only if/when part messages are wanted, separate call.)
+
+## build order + proof per phase
+
+- **phase 1**: command core + verb table + tests (parse, gate,
+  confirm, unknown-verb suggestions, diff replies) → interactions
+  endpoint + signature tests (fixture payloads, bad sig, stale
+  timestamp) → slash registration readback → thread poller +
+  state/dedupe tests → deploy ec2, caddy route, oz portal steps →
+  live proof: `/tacitus status` ephemeral, `/config` thread,
+  `lock`/`unlock` round-trip on a scratch channel, denied command
+  from a non-gated account if available (else unit proof stated),
+  audit entries read back.
+- **phase 2**: spike submission path (a vs b) → bridge → live
+  proof: `ask tacitus` round-trip into the thread with job id,
+  ack, labeled reply; rate-limit refusal proof.
+- **phase 3**: separate go from oz; proposal/confirm loop proof
+  with deliberately ambiguous input; injection attempt in thread
+  text produces at most a declinable proposal.
+
+## open oz calls
+
+1. role gate: literal same-or-higher (default) vs admin/mod roles.
+2. phase 3 model choice (when phase 3 starts).
+3. hail/feed control channel shape (admin→gitlog hmac endpoint vs
+   polled config) — tacitus picks smaller unless oz cares.
+4. verb additions beyond v1 table (e.g. announce, pin, purge) —
+   each new verb is a row + tests; destructive ones get confirm.
