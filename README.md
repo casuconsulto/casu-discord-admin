@@ -53,8 +53,11 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
   once, and posts failures labeled. healthz reports ask lane state.
 - dialogue layer (CONTROL-SPEC.md phase 3, dec 14 2026): `chat <text>`
   / `/tacitus chat`, plus `chat on` freeform routing in the config
-  thread. parser-first; the llm (openai/gpt-oss-20b on groq, env
-  `CHAT_API_BASE`/`CHAT_API_KEY`/`CHAT_MODEL` to swap) only proposes
+  thread. parser-first; the llm (openai/gpt-oss-20b on groq by
+  default; `model` verb / `/tacitus model` swaps within the
+  configured endpoint's live catalog, pick persisted in state,
+  env `CHAT_API_BASE`/`CHAT_API_KEY`/`CHAT_MODEL` swaps provider)
+  only proposes
   keyword commands, human `confirm` executes through the core.
   grounded on the voice/conduct subset of the agent-onboarding packs
   (fetched + ttl-cached from agent.casuconsulto.click). oz-related
