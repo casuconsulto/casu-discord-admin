@@ -32,12 +32,13 @@ package main
 // surface) plus a synced subset of token events from the operator
 // grants log (deploy.sh extracts token_minted/token_revoked only).
 //
-// model: openai/gpt-oss-20b on groq (smallest adequate chat model in
-// the account's live catalog dec 14 2026; llama-3.1-8b-instant no
-// longer listed; allam-2-7b is arabic-focused). key copied by deploy.sh
-// from the kinesys env on this box, same pattern as the bidipoqo
-// machine token. swap path is env only: CHAT_API_BASE / CHAT_API_KEY /
-// CHAT_MODEL accept any openai-compatible chat endpoint.
+// model: openai/gpt-oss-20b on groq by default (oz ratified dec 14
+// 2026; smallest adequate chat model in the account's live catalog).
+// key copied by deploy.sh from the kinesys env on this box, same
+// pattern as the bidipoqo machine token. provider swap is env
+// (CHAT_API_BASE / CHAT_API_KEY / CHAT_MODEL bootstrap, any
+// openai-compatible endpoint); model swap within the configured
+// endpoint is the `model` verb (model.go), persisted pick wins.
 
 import (
 	"bytes"
@@ -58,14 +59,13 @@ import (
 )
 
 const (
-	chatMaxText        = 2000
-	chatMaxCommands    = 3
-	chatSessionCap     = 4 * time.Hour
-	chatHistoryCap     = 12 // messages kept per user, memory only
-	tokenPrefix        = "casu_tok_"
-	ozPrivateScope     = "context:oz-private"
-	operatorScope      = "context:operator"
-	chatCostLatencyMsg = "llm dialogue: openai/gpt-oss-20b via groq by default, roughly a second a turn, fractions of a cent (free-tier eligible). it only proposes keyword commands; nothing runs until you `confirm`."
+	chatMaxText     = 2000
+	chatMaxCommands = 3
+	chatSessionCap  = 4 * time.Hour
+	chatHistoryCap  = 12 // messages kept per user, memory only
+	tokenPrefix     = "casu_tok_"
+	ozPrivateScope  = "context:oz-private"
+	operatorScope   = "context:operator"
 )
 
 var tokenMaterialRe = regexp.MustCompile(`casu_tok_[A-Za-z0-9_\-]+`)
@@ -77,20 +77,20 @@ func redactTokenMaterial(s string) string {
 }
 
 type chatConfig struct {
-	apiBase    string
-	apiKey     string
-	model      string
-	packsBase  string
-	packsTTL   time.Duration
-	tokenLogs  []string
-	jsonMode   bool
+	apiBase   string
+	apiKey    string
+	model     string
+	packsBase string
+	packsTTL  time.Duration
+	tokenLogs []string
+	jsonMode  bool
 }
 
 func loadChatConfig() chatConfig {
 	c := chatConfig{
 		apiBase:   strings.TrimSuffix(envOr("CHAT_API_BASE", "https://api.groq.com/openai/v1"), "/"),
 		apiKey:    os.Getenv("CHAT_API_KEY"),
-		model:     envOr("CHAT_MODEL", "openai/gpt-oss-20b"),
+		model:     envOr("CHAT_MODEL", defaultChatModel),
 		packsBase: strings.TrimSuffix(envOr("CHAT_PACKS_BASE", "https://agent.casuconsulto.click"), "/"),
 		packsTTL:  time.Hour,
 		jsonMode:  os.Getenv("CHAT_JSON_MODE") != "0",
@@ -111,7 +111,13 @@ func loadChatConfig() chatConfig {
 }
 
 func (c *controlCore) chatConfigured() bool {
-	return c.cfg.chat.apiKey != "" && c.cfg.chat.apiBase != "" && c.cfg.chat.model != ""
+	return c.cfg.chat.apiKey != "" && c.cfg.chat.apiBase != ""
+}
+
+// chatModelMsg states the live model in-thread; updates with the pick.
+func (c *controlCore) chatModelMsg() string {
+	return fmt.Sprintf("llm dialogue: `%s` via the configured endpoint (default `%s`, `model` to swap), roughly a second a turn, fractions of a cent. it only proposes keyword commands; nothing runs until you `confirm`.",
+		c.currentModel(), c.defaultModel())
 }
 
 // --- token verification (token_lib.verify_token contract, ported) -----------
@@ -532,9 +538,9 @@ roles: %s`, voice, mediumBlock, chatMaxCommands, tokenState,
 }
 
 // callLLM posts one chat completion and parses the json proposal.
-func (c *controlCore) callLLM(ctx context.Context, msgs []chatMsg) (*chatProposal, error) {
+func (c *controlCore) callLLM(ctx context.Context, msgs []chatMsg, model string) (*chatProposal, error) {
 	body := map[string]any{
-		"model": c.cfg.chat.model, "temperature": 0.2, "max_tokens": 900,
+		"model": model, "temperature": 0.2, "max_tokens": 900,
 		"messages": msgs,
 	}
 	if c.cfg.chat.jsonMode {
@@ -627,7 +633,7 @@ func (c *controlCore) runChatVerb(ctx context.Context, inv invoker, input string
 	case "on":
 		c.setChatMode(inv.userID, true)
 		return "chat mode on: freeform text in this thread goes to the dialogue layer; keyword verbs still parse first and run verbatim. " +
-			chatCostLatencyMsg + " `chat off` stops it.", 200
+			c.chatModelMsg() + " `chat off` stops it.", 200
 	case "off":
 		c.setChatMode(inv.userID, false)
 		c.chatMu.Lock()
@@ -641,7 +647,7 @@ func (c *controlCore) runChatVerb(ctx context.Context, inv invoker, input string
 		}
 		return fmt.Sprintf("chat mode %s · dialogue layer %s (model %s). %s",
 			state, map[bool]string{true: "configured", false: "not configured"}[c.chatConfigured()],
-			c.cfg.chat.model, chatCostLatencyMsg), 200
+			c.currentModel(), c.chatModelMsg()), 200
 	}
 	return c.runChat(ctx, inv, text)
 }
@@ -667,7 +673,16 @@ func (c *controlCore) runChat(ctx context.Context, inv invoker, text string) (st
 	msgs = append(msgs, hist...)
 	msgs = append(msgs, chatMsg{Role: "user", Content: text})
 
-	proposal, err := c.callLLM(ctx, msgs)
+	turnModel, modelNote := c.resolveTurnModel(ctx)
+	proposal, err := c.callLLM(ctx, msgs, turnModel)
+	if err != nil && turnModel != c.defaultModel() {
+		// picked model errored (vanished mid-cache, provider-side):
+		// one retry on default rather than a dead dialogue layer.
+		if p2, err2 := c.callLLM(ctx, msgs, c.defaultModel()); err2 == nil {
+			proposal, err = p2, nil
+			modelNote = fmt.Sprintf("note: picked model %s failed this turn; ran on default %s. `model` to pick another.", turnModel, c.defaultModel())
+		}
+	}
 	if err != nil {
 		c.audit(inv, "chat-error", "chat: "+truncateRunes(text, 200), 502, false)
 		log.Printf("control: chat llm failed: %v", err)
@@ -695,6 +710,9 @@ func (c *controlCore) runChat(ctx context.Context, inv invoker, text string) (st
 	reply := proposal.Reply
 	if reply == "" {
 		reply = "noted."
+	}
+	if modelNote != "" {
+		reply = modelNote + "\n" + reply
 	}
 	// needs_oz_token with concrete config commands is contradictory
 	// (routine config is not oz-related; small models over-flag).

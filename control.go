@@ -43,8 +43,8 @@ type controlConfig struct {
 	gitlogURL     string
 	controlSecret string
 	pollSecs      int
-	bidipoqoURL   string // phase 2 ask lane (ask.go)
-	bidipoqoToken string // machine bearer, never the passcode
+	bidipoqoURL   string     // phase 2 ask lane (ask.go)
+	bidipoqoToken string     // machine bearer, never the passcode
 	chat          chatConfig // phase 3 dialogue layer (chat.go)
 }
 
@@ -101,9 +101,10 @@ type threadReg struct {
 }
 
 type controlState struct {
-	Threads  map[string]*threadReg `json:"threads"`           // user id -> reg
-	Asks     map[string]*askRecord `json:"asks,omitempty"`    // job id -> ask (phase 2)
-	ChatMode map[string]bool       `json:"chat_mode,omitempty"` // user id -> freeform routing (phase 3)
+	Threads   map[string]*threadReg `json:"threads"`              // user id -> reg
+	Asks      map[string]*askRecord `json:"asks,omitempty"`       // job id -> ask (phase 2)
+	ChatMode  map[string]bool       `json:"chat_mode,omitempty"`  // user id -> freeform routing (phase 3)
+	ChatModel string                `json:"chat_model,omitempty"` // persisted model pick (model.go); empty = default
 }
 
 type controlCore struct {
@@ -125,6 +126,8 @@ type controlCore struct {
 	history  map[string][]chatMsg     // memory-only dialogue history
 	packsMu  sync.Mutex
 	packs    packsCache
+	modelsMu sync.Mutex
+	models   modelsCache
 
 	cacheMu    sync.Mutex
 	cacheAt    time.Time
@@ -352,6 +355,8 @@ var verbTable = []verbDef{
 		[]slashOpt{{"text", "the question, verbatim (max 2000 chars)", 3, true, nil}}},
 	{"chat", "chat <text> | chat on|off|status", "llm dialogue: proposes keyword commands, confirm executes", false, "chat",
 		[]slashOpt{{"text", "freeform text, or on/off/status", 3, true, nil}}},
+	{"model", "model [name|number|default]", "dialogue model picker: list, swap, or reset to default", false, "model",
+		[]slashOpt{{"name", "model id, list number, or default (omit to list)", 3, false, nil}}},
 	{"token", "token casu_tok_... | token status|off", "present an oz-issued token (private thread only, message deleted)", false, "token", nil},
 	{"config", "config", "open your private config thread", false, "config", nil},
 	{"close", "close", "archive this config thread (thread only)", false, "close", nil},
@@ -753,7 +758,7 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 			feedLine, strings.Join(locks, ", "), c.openAskCount(),
 			map[bool]string{true: "configured", false: "not configured"}[c.bidipoqoConfigured()],
 			map[bool]string{true: "configured", false: "not configured"}[c.chatConfigured()],
-			c.cfg.chat.model,
+			c.currentModel(),
 			map[bool]string{true: "on", false: "off"}[c.chatModeOn(inv.userID)],
 			time.Since(c.started).Round(time.Second), pollWord(lastPoll), sigFails), 200
 	case "lock", "unlock":
@@ -911,6 +916,8 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 		return c.runAsk(ctx, inv, input)
 	case "chat":
 		return c.runChatVerb(ctx, inv, input)
+	case "model":
+		return c.runModelVerb(ctx, inv, rest)
 	case "token":
 		return c.runTokenVerb(ctx, inv, rest)
 	case "config":

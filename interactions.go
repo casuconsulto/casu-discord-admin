@@ -269,7 +269,12 @@ func slashToKeyword(in interaction) (string, bool, error) {
 
 // slashCommandDefs generates registration payloads from the verb table
 // so slash and keyword grammar cannot drift.
-func slashCommandDefs() []map[string]any {
+func slashCommandDefs() []map[string]any { return slashCommandDefsWithModels(nil) }
+
+// slashCommandDefsWithModels injects live catalog choices into the
+// /tacitus model option when they fit discord's 25-choice cap
+// (model.go); nil choices = free string + verb-side validation.
+func slashCommandDefsWithModels(modelChoices []string) []map[string]any {
 	subs := []map[string]any{}
 	for _, v := range verbTable {
 		if v.name == "token" {
@@ -289,7 +294,7 @@ func slashCommandDefs() []map[string]any {
 				}
 				if len(o.choices) > 0 {
 					choices := []map[string]any{}
-					for _, ch := range o.choices {
+					for _, ch := range choices {
 						choices = append(choices, map[string]any{"name": ch, "value": ch})
 					}
 					opt["choices"] = choices
@@ -311,7 +316,8 @@ func slashCommandDefs() []map[string]any {
 // guild-scoped to casuconsulto only; no global surface.
 func (c *controlCore) registerSlashCommands(ctx context.Context) error {
 	path := "/applications/" + c.cfg.appID + "/guilds/" + c.cfg.guildID + "/commands"
-	_, _, err := c.svc.discord.do(ctx, "PUT", path, slashCommandDefs(),
+	_, _, err := c.svc.discord.do(ctx, "PUT", path,
+		slashCommandDefsWithModels(c.slashModelChoices(ctx)),
 		"discord control surface")
 	return err
 }
