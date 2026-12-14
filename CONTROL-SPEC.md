@@ -18,7 +18,7 @@ oz, dec 14 2026 ~11:24–11:26 cst:
 
 status: phase 1 live dec 14 2026 (oz exercised `/tacitus status`);
 phase 2 live dec 14 2026 (ask lane, see phase 2 outcome below);
-phase 3 not started, oz's call. spec-means-build: on oz's go this
+phase 3 live dec 14 2026 (dialogue layer, see phase 3 outcome below). spec-means-build: on oz's go this
 builds phase by phase below, no second ask per phase boundary except
 where an open call is named.
 
@@ -293,6 +293,75 @@ paint it into a corner:
   output is constrained to the verb table by construction
   (proposal must parse), and confirm is human. worst case is a
   bad proposal a human declines.
+**phase 3 outcome (built + live dec 14 2026):** surface is both
+shapes the sketch allowed: `chat <text>` in the config thread and
+`/tacitus chat text:...` slash (generated from the verb table), plus
+`chat on|off|status` — with chat mode on, unknown-verb thread input
+routes to the dialogue layer; keyword verbs always parse first and
+run verbatim either way. the llm returns json
+`{reply, commands, needs_oz_token}`; proposals are validated against
+the verb table (max 3 commands, chat/token/confirm/decline verbs
+refused, token material refused), echoed, and pended in the same
+confirm store as destructive verbs — `confirm` keyword or slash
+button executes each command back through the core unconfirmed, so
+gate/rate/audit apply per command and a destructive verb inside a
+proposal still pends for its own confirm. `decline` cancels
+explicitly. grounding: voice/conduct subset extracted from
+`agent.casuconsulto.click/packs/small.md` (the "how to work with oz"
+section), fetched + ttl-cached (1h, stale-on-error, built-in fallback
+if never fetched), refreshed from source, no forked copy; an
+operator-scoped token session adds `packs/medium.md`. no oz-private
+material, memory files, or recovery/health context is fetched or
+held. token gate reuses the onboarding contract as-is
+(`token_lib.verify_token` ported to go: sha256, constant-time
+compare, revoked/expiry/scope): ec2 verifies against hash-only logs
+only — the casu-mcp web-minter log on the same box (oz's minting
+surface, revocation immediate) plus a synced subset of
+token_minted/token_revoked events deploy.sh extracts from the
+operator grants log (vm-minted tokens/revocations land at next
+deploy). presentation is private-thread only (`token casu_tok_...`,
+deliberately no slash subcommand — slash would ride interaction
+payloads); the bot deletes the presenting message immediately and
+warns loudly if deletion fails, the session is memory-only bound to
+user+thread, capped at 4h and the token's expiry, re-verified
+against the logs every turn so revocation kills it, and only
+token_id + fingerprint are ever echoed/audited (audit input is
+redacted before hashing; plaintext is never persisted). safer
+presentation considered: a one-time web form would keep the token
+out of discord entirely, but adds a public surface to secure; the
+delete-immediately thread flow keeps exposure to the poll interval
+in a gated private thread, and short ttl + revoke bound the rest —
+oz can revisit. model: `openai/gpt-oss-20b` on groq, smallest
+adequate chat model in the account's live catalog (llama-3.1-8b no
+longer listed, allam-2-7b arabic-focused); key copied on-box from
+the kinesys env by deploy.sh (bidipoqo-token pattern, never
+printed); swap is env only (`CHAT_API_BASE`/`CHAT_API_KEY`/
+`CHAT_MODEL`, any openai-compatible endpoint, preserved across
+deploys). cost/latency stated in-thread on `chat on`/`chat status`
+(~a second a turn, fractions of a cent, free-tier eligible; live
+proof turn 0.31s / 619 tokens). prompt-injection posture: thread
+text is data in the system prompt, and structurally the worst case
+is a declinable proposal — injection tests cover self-confirm,
+token-verb, off-table, over-cap, and non-json proposals, all
+declined by construction with nothing pended. proof dec 14: unit
+suite green (proposal/confirm/decline, parser-first, gate refusal,
+destructive re-pend, injection, packs fetch/cache/fallback, token
+mint-shape/revoke/expiry/scope with plaintext absent from state +
+audit); throwaway token `tok-8bb528bd2e05` minted via the driver
+(context:operator, 30m, tacitus-issued), verified by the go port
+against the real grants log, synced hash-only to ec2, revoked, and
+refusal verified — plaintext never printed, absent from repo/logs,
+capture shredded. live components: healthz `chat_configured:true`
+model `openai/gpt-oss-20b`; slash readback shows `chat` registered
+guild-scoped and no `token` subcommand; packs fetched live from
+agent.casuconsulto.click; real groq turn from the box with the
+service env + fetched voice grounding proposed
+`feed blog off` + `slowmode #general 10` from ambiguous freeform
+text. owed: oz's own `chat ...` + `confirm` in his config thread
+(and a `token ...` presentation if he wants the oz-private lane
+exercised) as the human-trigger proof — only a gated human can
+trigger the verb, so no seeded execution was faked.
+
 
 ## explicitly out of scope / phase-gated
 

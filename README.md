@@ -51,6 +51,16 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
   poller posts the reply headed `tacitus (agent, via bidipoqo):`
   into the asker's config thread, surfaces needs-blocks in-thread
   once, and posts failures labeled. healthz reports ask lane state.
+- dialogue layer (CONTROL-SPEC.md phase 3, dec 14 2026): `chat <text>`
+  / `/tacitus chat`, plus `chat on` freeform routing in the config
+  thread. parser-first; the llm (openai/gpt-oss-20b on groq, env
+  `CHAT_API_BASE`/`CHAT_API_KEY`/`CHAT_MODEL` to swap) only proposes
+  keyword commands, human `confirm` executes through the core.
+  grounded on the voice/conduct subset of the agent-onboarding packs
+  (fetched + ttl-cached from agent.casuconsulto.click). oz-related
+  dialogue is token-gated: `token casu_tok_...` in the private thread
+  only (bot deletes the message, memory-only session, hash-only
+  verification logs). healthz reports chat state.
 
 ## run
 
