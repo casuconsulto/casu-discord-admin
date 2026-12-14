@@ -156,12 +156,6 @@
           "type": "text"
         },
         {
-          "name": "bot-commands",
-          "position": 2,
-          "topic": "/glitch and /ransom live here \u2014 usable elsewhere, but this is the room for them",
-          "type": "text"
-        },
-        {
           "name": "presets-and-recipes",
           "position": 3,
           "topic": "share stacks that worked; steal stacks that worked",
@@ -317,6 +311,12 @@
           "name": "music",
           "position": 2,
           "topic": "what you're making and what you're hearing",
+          "type": "text"
+        },
+        {
+          "name": "bot-commands",
+          "position": 3,
+          "topic": "/glitch and /ransom live here \u2014 usable elsewhere, but this is the room for them",
           "type": "text"
         }
       ],
