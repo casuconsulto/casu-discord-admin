@@ -209,6 +209,12 @@
           "position": 5,
           "topic": "one post per project on the hub \u2014 what it is, where to open it, talk about it there",
           "type": "forum"
+        },
+        {
+          "name": "bacalima",
+          "position": 6,
+          "topic": "gibberish dictation \u2014 drop a voice message, get the sounds back. no sense forced.",
+          "type": "text"
         }
       ],
       "name": "the lab",
