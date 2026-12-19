@@ -14,9 +14,15 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
 
 ## shape
 
-- go, stdlib only, rest-only: no gateway, no intents (privileged or
-  otherwise), no presence. every admin op is a rest call; a gateway
-  would buy nothing here but surface.
+- go, stdlib only (zero go deps). admin ops are rest calls; since
+  dec 19 2026 a gateway websocket listener (`gateway.go`, hand-rolled
+  rfc6455 client) provides the extensible event surface oz asked for:
+  handlers register by event type, v1 is config-thread
+  MESSAGE_CREATE (instant replies; rest poller is fallback, 120s
+  healthy / CONTROL_POLL_SECS down). intents: guilds, members,
+  guild messages, reactions, message content — presence enabled in
+  portal, deliberately not subscribed. `GATEWAY=off` kill switch.
+  new handlers/intents are an oz ask. see CONTROL-SPEC.md.
 - loopback only (`127.0.0.1:8023`), hmac-signed requests from casu-mcp
   (`timestamp.nonce.method.path.body`, 300s window, nonce replay cache).
 - `POST /v1/tools/{name}` + `GET /healthz`. tool list in SPEC.md.
@@ -34,7 +40,7 @@ chat/git/logs. resetting it in the developer portal is the kill switch.
 - no guild delete, no ownership transfer; bots can't join group dms.
 - control surface (CONTROL-SPEC.md phase 1, dec 14 2026): keyword
   config core behind `/tacitus` slash subcommands + `/config` private
-  thread (polled, no intents). `POST /interactions` is the one public
+  thread (gateway-instant, poller fallback). `POST /interactions` is the one public
   route (caddy `api.casuconsulto.click/discord/interactions`),
   ed25519-verified, guild-allowlisted to casuconsulto.click,
   role-gated same-or-higher + owner, destructive verbs confirm-gated,

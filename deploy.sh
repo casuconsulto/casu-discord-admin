@@ -100,6 +100,10 @@ lines = [
     "DISCORD_PUBLIC_KEY=" + existing.get("DISCORD_PUBLIC_KEY", ""),
     "CONTROL_HMAC_SECRET=" + (existing.get("CONTROL_HMAC_SECRET") or secrets.token_hex(32)),
     "CONTROL_STATE_PATH=/home/ubuntu/casu-discord-admin/state/control.json",
+    # gateway listener (dec 19 2026): kill switch + poller fallback
+    # interval preserved across deploys, never silently reset.
+    "GATEWAY=" + existing.get("GATEWAY", "on"),
+    "CONTROL_POLL_SECS=" + existing.get("CONTROL_POLL_SECS", "10"),
     # phase 2 ask lane: bidipoqo machine bearer copied from the
     # bidipoqo service env on this same box (never printed, never the
     # ui passcode). falls back to preserving an existing value.

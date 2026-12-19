@@ -18,7 +18,8 @@ oz, dec 14 2026 ~11:24–11:26 cst:
 
 status: phase 1 live dec 14 2026 (oz exercised `/tacitus status`);
 phase 2 live dec 14 2026 (ask lane, see phase 2 outcome below);
-phase 3 live dec 14 2026 (dialogue layer, see phase 3 outcome below). spec-means-build: on oz's go this
+phase 3 live dec 14 2026 (dialogue layer, see phase 3 outcome below);
+gateway listener live dec 19 2026 (see gateway section). spec-means-build: on oz's go this
 builds phase by phase below, no second ask per phase boundary except
 where an open call is named.
 
@@ -386,14 +387,52 @@ exercised) as the human-trigger proof — only a gated human can
 trigger the verb, so no seeded execution was faked.
 
 
+## gateway listener (built dec 19 2026)
+
+oz dec 19 2026: "build the gateway listener because we might have
+other things we want it to do in the future that would benefit from
+having that" — after the config-thread poll lag (120s, then 10s)
+made the rest-only tradeoff visible. message content intent enabled
+by oz in the portal the same night (limited flags).
+
+- **extensible event surface** (`gateway.go`): handlers register by
+  dispatch event type via `gatewayClient.on(type, handler)`, run in
+  arrival order on one dispatch goroutine (bounded queue, drops
+  counted + logged). v1 handler: `MESSAGE_CREATE` in a registered
+  config thread -> `processThreadMessage`, the same path the
+  poller feeds. **adding a handler or an intent is an oz ask**, not
+  a drive-by: each new event type is new surface on an
+  administrator bot. seams ready for: `GUILD_MEMBER_ADD/REMOVE`
+  (instant hail + part messages; hailer still polls in casu-gitlog
+  until a handler is asked for), `MESSAGE_REACTION_ADD/REMOVE`.
+- **intents**: GUILDS, GUILD_MEMBERS, GUILD_MESSAGES,
+  GUILD_MESSAGE_REACTIONS, MESSAGE_CONTENT. presence intent is
+  enabled in the portal but deliberately not subscribed (least
+  surface).
+- **dedupe**: gateway + poller share persisted seen ids and an
+  in-flight claim; a message executes exactly once whichever door
+  arrives second. reply-post failure releases the claim so the
+  poller retries.
+- **poller fallback**: 120s while gateway healthy, back to
+  `CONTROL_POLL_SECS` (10s ec2) when down/off. `GATEWAY=off` is
+  the kill switch (poller-only, pre-dec-19 behavior).
+- **connection**: stdlib-only websocket client (repo keeps zero go
+  deps), heartbeat with ack-miss zombie detection, resume with
+  session+seq, invalid-session re-identify, jittered exponential
+  backoff, auth/intent close codes (4004/4010-4014) fatal-stop
+  instead of reconnect-looping.
+- **allowlist**: events outside casuconsulto.click never execute;
+  cult-guild message events refused + audited (throttled 1/min so
+  an active channel can't flood the audit chain). non-config-thread
+  traffic in the allowlisted guild is ignored unaudited.
+- **visibility**: `status` verb + `/healthz` report gateway
+  connected/since/events/last-event/reconnects/fatal.
+
 ## explicitly out of scope / phase-gated
 
-- **part/leave messages**: impossible without gateway +
-  privileged GUILD_MEMBERS intent (member list 403s, no system
-  message, audit log covers kick/ban only). gated on oz flipping
-  the intent in the portal and mu (gateway bot) hosting the
-  listener; then hailer can also go instant and the poller
-  retires. not in any phase above.
+- **part/leave messages**: gateway + GUILD_MEMBERS intent now
+  exist (dec 19 2026), so this is a handler away — still gated on
+  oz asking for that handler (see gateway section).
 - full 141-tool exposure via discord: no. casu-mcp remains that
   surface.
 - cult server (`418977829053661196`): explicitly out. guild
@@ -446,8 +485,9 @@ trigger the verb, so no seeded execution was faked.
    `https://api.casuconsulto.click/discord/interactions` and save
    (discord sends a signed ping; save succeeds only if verification
    works — that's the proof).
-3. nothing else. no intents to flip for phases 1–3. (members
-   intent only if/when part messages are wanted, separate call.)
+3. ~~nothing else~~ dec 19 2026: privileged intents flipped by oz
+   (presence/members/message-content all on in portal; gateway
+   subscribes all but presence).
 
 ## build order + proof per phase
 
