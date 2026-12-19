@@ -61,6 +61,7 @@ func main() {
 			}
 		}()
 		go control.threadPollLoop()
+		control.startGateway()
 		go control.askPollLoop()
 		go control.reminderPollLoop()
 	}
@@ -89,6 +90,7 @@ func main() {
 				"token_sessions":        control.tokenSessionCount(),
 				"clown_seam_configured": control.cfg.clownSeamSecret != "",
 				"clown_seam_url":        control.cfg.clownSeamURL,
+				"gateway":               control.gateway.snapshot(),
 			},
 		})
 	})

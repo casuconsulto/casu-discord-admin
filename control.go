@@ -43,6 +43,8 @@ type controlConfig struct {
 	gitlogURL       string
 	controlSecret   string
 	pollSecs        int
+	gatewayEnabled  bool   // GATEWAY=off kill switch (gateway.go)
+	gatewayURL      string // GATEWAY_URL override (tests)
 	clownSeamURL    string // phase 5 mu seam (§7.1)
 	clownSeamSecret string
 	reminderPath    string
@@ -71,6 +73,13 @@ func loadControlConfig() controlConfig {
 		bidipoqoToken:   os.Getenv("BIDIPOQO_SUBMIT_TOKEN"),
 		chat:            loadChatConfig(),
 	}
+	switch strings.ToLower(os.Getenv("GATEWAY")) {
+	case "off", "0", "false", "no":
+		c.gatewayEnabled = false
+	default:
+		c.gatewayEnabled = true
+	}
+	c.gatewayURL = os.Getenv("GATEWAY_URL")
 	if v := os.Getenv("CONTROL_POLL_SECS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 10 {
 			c.pollSecs = n
@@ -129,6 +138,9 @@ type controlCore struct {
 	rate        map[string][]time.Time
 	verbCool    map[string]time.Time // per-verb cooldowns (phase 5)
 	state       controlState
+	processing  map[string]bool // in-flight config-thread claims (gateway+poller dedupe)
+	gateway     *gatewayClient
+	lastCultAudit time.Time
 	sigFails    int
 	lastPoll    time.Time
 	lastAskPoll time.Time
@@ -156,6 +168,7 @@ func newControlCore(svc *service, cfg controlConfig) *controlCore {
 		rate:    map[string][]time.Time{},
 		state:   controlState{Threads: map[string]*threadReg{}, Asks: map[string]*askRecord{}},
 	}
+	c.gateway = newGatewayClient(c)
 	if b, err := os.ReadFile(cfg.statePath); err == nil {
 		_ = json.Unmarshal(b, &c.state)
 		if c.state.Threads == nil {
@@ -771,8 +784,8 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 		c.mu.Lock()
 		sigFails, lastPoll := c.sigFails, c.lastPoll
 		c.mu.Unlock()
-		return fmt.Sprintf("%s\nlocked channels: %s\nopen asks: %d · ask lane %s · dialogue layer %s (model %s, chat mode %s for you)\nuptime %s · thread poller last cycle %s · bad signatures %d",
-			feedLine, strings.Join(locks, ", "), c.openAskCount(),
+		return fmt.Sprintf("%s\n%s\nlocked channels: %s\nopen asks: %d · ask lane %s · dialogue layer %s (model %s, chat mode %s for you)\nuptime %s · thread poller last cycle %s · bad signatures %d",
+			feedLine, c.gatewayStatusLine(), strings.Join(locks, ", "), c.openAskCount(),
 			map[bool]string{true: "configured", false: "not configured"}[c.bidipoqoConfigured()],
 			map[bool]string{true: "configured", false: "not configured"}[c.chatConfigured()],
 			c.currentModel(),

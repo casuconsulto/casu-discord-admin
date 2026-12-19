@@ -1,10 +1,13 @@
 package main
 
 // private config thread surface (CONTROL-SPEC.md phase 1): private
-// thread (type 12) under back-room #bot-log, one per gated user,
-// polled every CONTROL_POLL_SECS over rest — zero privileged intents.
-// cursor + seen message ids persist mode-600; replies post before the
-// cursor advances, command ids (message ids) dedupe re-execution.
+// thread (type 12) under back-room #bot-log, one per gated user.
+// gateway MESSAGE_CREATE is the fast path (gateway.go, dec 19 2026);
+// the rest poller is fallback (120s while gateway healthy,
+// CONTROL_POLL_SECS when down/off). both feed processThreadMessage,
+// deduped by message id: persisted seen set + in-flight claim, so a
+// message executes exactly once whichever door it arrives through.
+// cursor + seen persist mode-600.
 
 import (
 	"context"
@@ -17,7 +20,7 @@ import (
 	"time"
 )
 
-const configThreadOpening = "keyword config. i check here every couple minutes, so replies lag a bit — that's normal, not broken. mention me with the command (`@tacitus help`) — discord hides unmentioned message text from me until the Message Content Intent is enabled for the tacitus app. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged. `ask tacitus <text>` reaches tacitus-the-agent via bidipoqo — slow lane, labeled reply. `chat <text>` is the llm dialogue layer: it only proposes keyword commands, you `confirm` to execute; `chat on` routes freeform text here to it. oz-related dialogue is token-gated (`token casu_tok_...` in this thread only; i delete the message)."
+const configThreadOpening = "keyword config. gateway listener hears you instantly; a rest poller backs it up, so a rare reply may lag if the gateway is reconnecting. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged. `ask tacitus <text>` reaches tacitus-the-agent via bidipoqo — slow lane, labeled reply. `chat <text>` is the llm dialogue layer: it only proposes keyword commands, you `confirm` to execute; `chat on` routes freeform text here to it. oz-related dialogue is token-gated (`token casu_tok_...` in this thread only; i delete the message)."
 
 // openConfigThread creates or reopens (unarchives) the caller's thread.
 func (c *controlCore) openConfigThread(ctx context.Context, inv invoker) (string, bool, error) {
@@ -165,6 +168,95 @@ func (c *controlCore) handleEmptyContent(ctx context.Context, uid string, reg *t
 	return nil
 }
 
+
+// processThreadMessage is the one config-thread message path,
+// shared by the gateway handler and the rest poller. dedupe: a
+// message id is claimed in-flight under c.mu before executing and
+// persisted in Seen after; whichever door arrives second sees the
+// claim/seen and does nothing, so commands execute exactly once.
+// on reply-post failure the claim is released (not marked seen) so
+// the poller retries. returns commands executed.
+func (c *controlCore) processThreadMessage(ctx context.Context, uid string, reg *threadReg, m threadMessage) (int, error) {
+	if m.Author.ID == c.cfg.appID || m.Author.Bot || m.Type != 0 {
+		c.advanceCursor(uid, m.ID)
+		return 0, nil
+	}
+	claim := uid + "|" + m.ID
+	c.mu.Lock()
+	seen := c.state.Threads[uid] != nil && c.state.Threads[uid].Seen[m.ID]
+	if seen || c.processing[claim] {
+		c.mu.Unlock()
+		c.advanceCursor(uid, m.ID)
+		return 0, nil
+	}
+	if c.processing == nil {
+		c.processing = map[string]bool{}
+	}
+	c.processing[claim] = true
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.processing, claim)
+		c.mu.Unlock()
+	}()
+
+	inv := invoker{
+		userID: m.Author.ID, username: m.Author.Username,
+		surface: "thread", channelID: reg.ThreadID, msgID: m.ID,
+	}
+	if m.Member != nil {
+		inv.roleIDs = m.Member.Roles
+	} else {
+		inv.roleIDs = c.fetchMemberRoles(ctx, m.Author.ID)
+	}
+	if strings.TrimSpace(m.Content) == "" {
+		// content redacted (no MESSAGE_CONTENT intent) or
+		// attachment-only: diagnose + audit, never silent seen.
+		if err := c.handleEmptyContent(ctx, uid, reg, m, inv); err != nil {
+			return 0, err
+		}
+	}
+	executed := 0
+	for _, line := range strings.Split(m.Content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		res := c.execute(ctx, inv, line, false)
+		executed++
+		if res.reply == "" {
+			continue // faithful silence (np idle)
+		}
+		if _, _, err := c.svc.discord.do(ctx, "POST",
+			"/channels/"+reg.ThreadID+"/messages",
+			map[string]any{"content": truncateRunes(res.reply, 2000)}, ""); err != nil {
+			return executed, err
+		}
+	}
+	c.mu.Lock()
+	if r := c.state.Threads[uid]; r != nil {
+		if r.Seen == nil {
+			r.Seen = map[string]bool{}
+		}
+		r.Seen[m.ID] = true
+		if snowflakeGreater(m.ID, r.Cursor) {
+			r.Cursor = m.ID
+		}
+		c.saveStateLocked()
+	}
+	c.mu.Unlock()
+	return executed, nil
+}
+
+func snowflakeGreater(a, b string) bool {
+	ai, err1 := strconv.ParseUint(a, 10, 64)
+	bi, err2 := strconv.ParseUint(b, 10, 64)
+	if err1 != nil || err2 != nil {
+		return a > b
+	}
+	return ai > bi
+}
+
 // pollThreadsOnce processes new messages in every registered thread.
 // returns commands executed.
 func (c *controlCore) pollThreadsOnce(ctx context.Context) (int, error) {
@@ -196,61 +288,11 @@ func (c *controlCore) pollThreadsOnce(ctx context.Context) (int, error) {
 			return a < b
 		})
 		for _, m := range msgs {
-			if m.Author.ID == c.cfg.appID || m.Author.Bot || m.Type != 0 {
-				c.advanceCursor(uid, m.ID)
-				continue
+			n, err := c.processThreadMessage(ctx, uid, reg, m)
+			executed += n
+			if err != nil {
+				return executed, err
 			}
-			c.mu.Lock()
-			seen := c.state.Threads[uid] != nil && c.state.Threads[uid].Seen[m.ID]
-			c.mu.Unlock()
-			if seen {
-				c.advanceCursor(uid, m.ID)
-				continue
-			}
-			inv := invoker{
-				userID: m.Author.ID, username: m.Author.Username,
-				surface: "thread", channelID: reg.ThreadID, msgID: m.ID,
-			}
-			if m.Member != nil {
-				inv.roleIDs = m.Member.Roles
-			} else {
-				// message payloads don't always carry member roles;
-				// fetch the member (single-member get).
-				inv.roleIDs = c.fetchMemberRoles(ctx, m.Author.ID)
-			}
-			if strings.TrimSpace(m.Content) == "" {
-				// content redacted (no MESSAGE_CONTENT intent) or
-				// attachment-only: diagnose + audit, never silent seen.
-				if err := c.handleEmptyContent(ctx, uid, reg, m, inv); err != nil {
-					return executed, err
-				}
-			}
-			for _, line := range strings.Split(m.Content, "\n") {
-				line = strings.TrimSpace(line)
-				if line == "" {
-					continue
-				}
-				res := c.execute(ctx, inv, line, false)
-				executed++
-				if res.reply == "" {
-					continue // faithful silence (np idle)
-				}
-				if _, _, err := c.svc.discord.do(ctx, "POST",
-					"/channels/"+reg.ThreadID+"/messages",
-					map[string]any{"content": truncateRunes(res.reply, 2000)}, ""); err != nil {
-					return executed, err
-				}
-			}
-			c.mu.Lock()
-			if r := c.state.Threads[uid]; r != nil {
-				if r.Seen == nil {
-					r.Seen = map[string]bool{}
-				}
-				r.Seen[m.ID] = true
-				r.Cursor = m.ID
-				c.saveStateLocked()
-			}
-			c.mu.Unlock()
 		}
 	}
 	c.mu.Lock()
@@ -262,7 +304,7 @@ func (c *controlCore) pollThreadsOnce(ctx context.Context) (int, error) {
 func (c *controlCore) advanceCursor(uid, msgID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if r := c.state.Threads[uid]; r != nil {
+	if r := c.state.Threads[uid]; r != nil && snowflakeGreater(msgID, r.Cursor) {
 		r.Cursor = msgID
 		c.saveStateLocked()
 	}
@@ -281,9 +323,15 @@ func (c *controlCore) fetchMemberRoles(ctx context.Context, userID string) []str
 	return m.Roles
 }
 
+// threadPollLoop is the fallback door: gateway healthy -> relaxed
+// 120s (6 rest calls/min/thread saved, dedupe makes overlap safe);
+// gateway down/off -> CONTROL_POLL_SECS (10s on ec2).
 func (c *controlCore) threadPollLoop() {
-	interval := time.Duration(c.cfg.pollSecs) * time.Second
 	for {
+		interval := time.Duration(c.cfg.pollSecs) * time.Second
+		if c.cfg.gatewayEnabled && c.gateway.connected() && interval < 120*time.Second {
+			interval = 120 * time.Second
+		}
 		time.Sleep(interval)
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		if _, err := c.pollThreadsOnce(ctx); err != nil {
