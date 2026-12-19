@@ -94,7 +94,7 @@ var mirrorVerbs = []verbDef{
 			{"name", "piece name", 3, true, nil}}},
 	{"votes", "votes <user>", "karma tally readback (mu votes, tacitus reads)", false, "votes",
 		[]slashOpt{{"user", "whose tally", 6, true, nil}}},
-	{"cooldown", "cooldown list | cooldown set <@user>|<#channel> <seconds> [verb] | cooldown revoke <@user> [verb] | cooldown reset <@user>|<#channel> [verb]",
+	{"cooldown", "cooldown list | cooldown set <@user|username|#channel> <seconds> [verb] | cooldown revoke <@user|username> [verb] | cooldown reset <@user|username|#channel> [verb]",
 		"mu cooldown overrides per user/channel/verb (0 = revoked; oz dec 19)", false, "cooldown",
 		[]slashOpt{{"action", "list/set/revoke/reset", 3, false,
 			[]string{"list", "set", "revoke", "reset"}},
@@ -570,9 +570,12 @@ func (c *controlCore) runCooldown(ctx context.Context, inv invoker, rest []strin
 		return "usage: `cooldown list|set <@user>|<#channel> <seconds> [verb]|revoke <@user> [verb]|reset <@user>|<#channel> [verb]`", 400
 	}
 	// flexible token parse: keyword and slash reconstruction differ
-	// in order; mentions/numbers/verb word are unambiguous.
+	// in order. subject = <@id>/<#id> mention, or bare username /
+	// global name / nick / #channel-name (oz dec 19); number =
+	// seconds; remaining word = verb.
 	scope, subject, verb := "", "", ""
 	seconds := -1
+	var words []string
 	for _, tok := range rest[1:] {
 		switch {
 		case strings.HasPrefix(tok, "<@") && strings.HasSuffix(tok, ">"):
@@ -585,12 +588,46 @@ func (c *controlCore) runCooldown(ctx context.Context, inv invoker, rest []strin
 			if n, err := strconv.Atoi(tok); err == nil {
 				seconds = n
 			} else {
-				verb = strings.ToLower(tok)
+				words = append(words, tok)
 			}
 		}
 	}
+	if subject == "" && len(words) > 0 {
+		members, err := c.fetchMembers(ctx)
+		if err != nil {
+			return "cooldown: member lookup failed: " + err.Error(), 502
+		}
+		chans, _ := c.svc.fetchChannels(ctx, c.cfg.guildID)
+		restWords := words[:0]
+		for _, w := range words {
+			if subject != "" {
+				restWords = append(restWords, w)
+				continue
+			}
+			sc, id, errStr := resolveFromLists(members, chans, w)
+			if errStr != "" && strings.Contains(errStr, "ambiguous") {
+				return errStr, 400
+			}
+			if id == "" {
+				restWords = append(restWords, w)
+				continue
+			}
+			scope, subject = sc, id
+		}
+		words = restWords
+		if subject == "" {
+			return fmt.Sprintf("cooldown: no user or channel named %q "+
+				"(try <@user>, username, or #channel)", words[0]), 400
+		}
+	}
+	if len(words) > 1 {
+		return "cooldown: one verb max, got " + strings.Join(words, " "), 400
+	}
+	if len(words) == 1 {
+		verb = strings.ToLower(words[0])
+	}
 	if subject == "" {
-		return "cooldown: mention a user (<@…>) or channel (<#…>)", 400
+		return "cooldown: mention a user (<@…>), username, or #channel", 400
 	}
 	if action == "revoke" {
 		seconds = 0

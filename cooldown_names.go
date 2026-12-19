@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -111,4 +112,112 @@ func (c *controlCore) subjectLabel(ctx context.Context, scope, subject string) s
 	}
 	storeName(key, label)
 	return label
+}
+
+// --- input-side resolution (oz dec 19 2026) -------------------------------
+// cooldown set/revoke/reset accept <@id> mentions (slash user picker
+// reconstructs to that), bare username, global/display name, nick,
+// #channel-name or bare channel name — case-insensitive. ambiguous
+// lists candidates, never picks; unknown is a plain error.
+
+type memberInfo struct {
+	ID, Username, GlobalName, Nick string
+}
+
+func (m memberInfo) label() string {
+	return formatUserLabel(m.ID, m.Nick, m.GlobalName, m.Username)
+}
+
+// matchMembers pure: exact case-insensitive match on any name form.
+func matchMembers(members []memberInfo, query string) []memberInfo {
+	q := strings.ToLower(strings.TrimPrefix(query, "@"))
+	var out []memberInfo
+	for _, m := range members {
+		for _, name := range []string{m.Username, m.GlobalName, m.Nick} {
+			if name != "" && strings.ToLower(name) == q {
+				out = append(out, m)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func matchChannels(chans []guildChannel, query string) []guildChannel {
+	q := strings.ToLower(strings.TrimPrefix(query, "#"))
+	var out []guildChannel
+	for _, ch := range chans {
+		if strings.ToLower(ch.Name) == q {
+			out = append(out, ch)
+		}
+	}
+	return out
+}
+
+func (c *controlCore) fetchMembers(ctx context.Context) ([]memberInfo, error) {
+	raw, _, err := c.svc.discord.do(ctx, "GET",
+		"/guilds/"+c.cfg.guildID+"/members?limit=1000", nil, "")
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		Nick string `json:"nick"`
+		User struct {
+			ID         string `json:"id"`
+			Username   string `json:"username"`
+			GlobalName string `json:"global_name"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]memberInfo, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, memberInfo{r.User.ID, r.User.Username,
+			r.User.GlobalName, r.Nick})
+	}
+	return out, nil
+}
+
+// resolveSubjectName resolves one bare name token. returns scope,
+// subject id, or an error string for the user (ambiguous/unknown).
+func resolveFromLists(members []memberInfo, chans []guildChannel, query string) (string, string, string) {
+	if strings.HasPrefix(query, "#") {
+		hits := matchChannels(chans, query)
+		switch len(hits) {
+		case 1:
+			return "channel", hits[0].ID, ""
+		case 0:
+			return "", "", fmt.Sprintf("cooldown: no channel named %q", query)
+		default:
+			var labels []string
+			for _, h := range hits {
+				labels = append(labels, formatChannelLabel(h.ID, h.Name))
+			}
+			return "", "", "cooldown: ambiguous " + query + " — " +
+				strings.Join(labels, ", ") + "; use <#id>"
+		}
+	}
+	userHits := matchMembers(members, query)
+	chanHits := matchChannels(chans, query)
+	total := len(userHits) + len(chanHits)
+	switch {
+	case total == 1 && len(userHits) == 1:
+		return "user", userHits[0].ID, ""
+	case total == 1:
+		return "channel", chanHits[0].ID, ""
+	case total == 0:
+		return "", "", fmt.Sprintf(
+			"cooldown: no user or channel named %q (try <@user>, username, or #channel)", query)
+	default:
+		var labels []string
+		for _, h := range userHits {
+			labels = append(labels, h.label())
+		}
+		for _, h := range chanHits {
+			labels = append(labels, formatChannelLabel(h.ID, h.Name))
+		}
+		return "", "", "cooldown: ambiguous " + query + " — " +
+			strings.Join(labels, ", ") + "; use a mention"
+	}
 }
