@@ -554,7 +554,10 @@ func (c *controlCore) runCooldown(ctx context.Context, inv invoker, rest []strin
 			if verb == "" {
 				verb = "all verbs"
 			}
-			fmt.Fprintf(&b, "%s %s %s: %vs\n", m["scope"], m["subject"], verb, m["seconds"])
+			scope, _ := m["scope"].(string)
+			subject, _ := m["subject"].(string)
+			fmt.Fprintf(&b, "%s %s: %vs\n",
+				c.subjectLabel(ctx, scope, subject), verb, m["seconds"])
 		}
 		b.WriteString("backstop: 600 mu commands/hour + 3 concurrent heavy jobs (non-admin).")
 		return b.String(), 200
@@ -601,8 +604,8 @@ func (c *controlCore) runCooldown(ctx context.Context, inv invoker, rest []strin
 		if err != nil {
 			return err.Error(), 502
 		}
-		return fmt.Sprintf("cooldown %s %s %s reset to defaults (%v rows cleared)",
-			scope, subject, verb, out["removed"]), 200
+		return fmt.Sprintf("cooldown %s %s reset to defaults (%v rows cleared)",
+			c.subjectLabel(ctx, scope, subject), verb, out["removed"]), 200
 	}
 	if seconds < 0 || seconds > 86400 {
 		return "cooldown seconds must be 0-86400 (0 = revoked)", 400
@@ -616,8 +619,8 @@ func (c *controlCore) runCooldown(ctx context.Context, inv invoker, rest []strin
 	if verbWord == "" {
 		verbWord = "all verbs"
 	}
-	return fmt.Sprintf("cooldown %s %s %s = %ds (mu enforces immediately; backstop 600/hr + 3 concurrent heavy still applies)",
-		scope, subject, verbWord, seconds), 200
+	return fmt.Sprintf("cooldown %s %s = %ds (mu enforces immediately; backstop 600/hr + 3 concurrent heavy still applies)",
+		c.subjectLabel(ctx, scope, subject), verbWord, seconds), 200
 }
 
 // --- reminders (§9.3) -----------------------------------------------------------
