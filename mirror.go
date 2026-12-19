@@ -94,6 +94,14 @@ var mirrorVerbs = []verbDef{
 			{"name", "piece name", 3, true, nil}}},
 	{"votes", "votes <user>", "karma tally readback (mu votes, tacitus reads)", false, "votes",
 		[]slashOpt{{"user", "whose tally", 6, true, nil}}},
+	{"cooldown", "cooldown list | cooldown set <@user>|<#channel> <seconds> [verb] | cooldown revoke <@user> [verb] | cooldown reset <@user>|<#channel> [verb]",
+		"mu cooldown overrides per user/channel/verb (0 = revoked; oz dec 19)", false, "cooldown",
+		[]slashOpt{{"action", "list/set/revoke/reset", 3, false,
+			[]string{"list", "set", "revoke", "reset"}},
+			{"user", "target user", 6, false, nil},
+			{"seconds", "cooldown seconds (0 = none)", 4, false, nil},
+			{"verb", "mu verb (omit = all verbs)", 3, false, nil},
+			{"channel", "target channel instead of user", 7, false, nil}}},
 }
 
 // verbs nested under /tacitus ops (25-subcommand cap).
@@ -101,6 +109,7 @@ var opsGroup = map[string]bool{
 	"plug": true, "throttle": true, "remind": true, "say": true,
 	"url": true, "excuse": true, "success": true, "mu": true,
 	"acl": true, "poll": true, "art": true, "votes": true,
+	"cooldown": true,
 }
 
 // anyone may run these on slash (§9.1 np; help/commands discovery).
@@ -518,6 +527,97 @@ func (c *controlCore) runThrottle(ctx context.Context, inv invoker, rest []strin
 		}
 		return fmt.Sprintf("throttle %s: spec defaults (no overrides)", action), 200
 	}
+}
+
+// --- cooldown overrides (oz dec 19 2026) --------------------------------------
+// mu enforces, tacitus writes via seam. precedence user-verb > user >
+// channel-verb > channel > default; 0 = revoked. backstop in mu:
+// 600 commands/hour + 3 concurrent heavy, pathological only.
+func (c *controlCore) runCooldown(ctx context.Context, inv invoker, rest []string) (string, int) {
+	list := func() (string, int) {
+		out, err := c.seamCall(ctx, "GET", "/clown/cooldown", nil)
+		if err != nil {
+			return err.Error(), 502
+		}
+		rows, _ := out["overrides"].([]any)
+		if len(rows) == 0 {
+			return "cooldown: no overrides — spec defaults everywhere. " +
+				"`cooldown revoke <@user>` = no cooldown; " +
+				"`cooldown set <@user> <seconds> [verb]` custom. " +
+				"backstop: 600 mu commands/hour + 3 concurrent heavy jobs.", 200
+		}
+		var b strings.Builder
+		b.WriteString("cooldown overrides (mu enforces immediately):\n")
+		for _, r := range rows {
+			m, _ := r.(map[string]any)
+			verb, _ := m["verb"].(string)
+			if verb == "" {
+				verb = "all verbs"
+			}
+			fmt.Fprintf(&b, "%s %s %s: %vs\n", m["scope"], m["subject"], verb, m["seconds"])
+		}
+		b.WriteString("backstop: 600 mu commands/hour + 3 concurrent heavy jobs (non-admin).")
+		return b.String(), 200
+	}
+	if len(rest) == 0 || strings.ToLower(rest[0]) == "list" {
+		return list()
+	}
+	action := strings.ToLower(rest[0])
+	if action != "set" && action != "revoke" && action != "reset" {
+		return "usage: `cooldown list|set <@user>|<#channel> <seconds> [verb]|revoke <@user> [verb]|reset <@user>|<#channel> [verb]`", 400
+	}
+	// flexible token parse: keyword and slash reconstruction differ
+	// in order; mentions/numbers/verb word are unambiguous.
+	scope, subject, verb := "", "", ""
+	seconds := -1
+	for _, tok := range rest[1:] {
+		switch {
+		case strings.HasPrefix(tok, "<@") && strings.HasSuffix(tok, ">"):
+			scope = "user"
+			subject = strings.Trim(tok, "<@!>")
+		case strings.HasPrefix(tok, "<#") && strings.HasSuffix(tok, ">"):
+			scope = "channel"
+			subject = strings.Trim(tok, "<#>")
+		default:
+			if n, err := strconv.Atoi(tok); err == nil {
+				seconds = n
+			} else {
+				verb = strings.ToLower(tok)
+			}
+		}
+	}
+	if subject == "" {
+		return "cooldown: mention a user (<@…>) or channel (<#…>)", 400
+	}
+	if action == "revoke" {
+		seconds = 0
+	}
+	if action == "reset" {
+		payload := map[string]any{"scope": scope, "subject": subject}
+		if verb != "" {
+			payload["verb"] = verb
+		}
+		out, err := c.seamCall(ctx, "POST", "/clown/cooldown/reset", payload)
+		if err != nil {
+			return err.Error(), 502
+		}
+		return fmt.Sprintf("cooldown %s %s %s reset to defaults (%v rows cleared)",
+			scope, subject, verb, out["removed"]), 200
+	}
+	if seconds < 0 || seconds > 86400 {
+		return "cooldown seconds must be 0-86400 (0 = revoked)", 400
+	}
+	if _, err := c.seamCall(ctx, "POST", "/clown/cooldown",
+		map[string]any{"scope": scope, "subject": subject, "verb": verb,
+			"seconds": seconds, "by": inv.userID}); err != nil {
+		return err.Error(), 502
+	}
+	verbWord := verb
+	if verbWord == "" {
+		verbWord = "all verbs"
+	}
+	return fmt.Sprintf("cooldown %s %s %s = %ds (mu enforces immediately; backstop 600/hr + 3 concurrent heavy still applies)",
+		scope, subject, verbWord, seconds), 200
 }
 
 // --- reminders (§9.3) -----------------------------------------------------------

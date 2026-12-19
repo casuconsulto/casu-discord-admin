@@ -973,6 +973,8 @@ func (c *controlCore) runVerb(ctx context.Context, inv invoker, verb verbDef, re
 		return c.runArt(ctx, inv, rest)
 	case "votes":
 		return c.runVotes(ctx, inv, rest)
+	case "cooldown":
+		return c.runCooldown(ctx, inv, rest)
 	case "np":
 		link := len(rest) > 0 && strings.ToLower(rest[0]) == "link"
 		return c.npLine(ctx, link), 200 // "" = silence, faithful §5
