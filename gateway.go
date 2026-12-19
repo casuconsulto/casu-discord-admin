@@ -101,6 +101,9 @@ type gatewayClient struct {
 	resumeURL string
 	seq       atomic.Int64
 	queue     chan gatewayEvent
+	stop      chan struct{}
+	stopOnce  sync.Once
+	curWS     *wsConn
 }
 
 func newGatewayClient(core *controlCore) *gatewayClient {
@@ -109,6 +112,7 @@ func newGatewayClient(core *controlCore) *gatewayClient {
 		token:    core.svc.discord.token,
 		handlers: map[string][]gatewayHandler{},
 		queue:    make(chan gatewayEvent, 256),
+		stop:     make(chan struct{}),
 		status:   gatewayStatus{Enabled: core.cfg.gatewayEnabled, Intents: gatewayIntents},
 	}
 }
@@ -209,9 +213,26 @@ func backoff(attempt int) time.Duration {
 	return d/2 + time.Duration(n.Int64()) // jitter: [d/2, d)
 }
 
+func (g *gatewayClient) stopGateway() {
+	g.stopOnce.Do(func() {
+		close(g.stop)
+		g.mu.Lock()
+		ws := g.curWS
+		g.mu.Unlock()
+		if ws != nil {
+			ws.close()
+		}
+	})
+}
+
 func (g *gatewayClient) run() {
 	attempt := 0
 	for {
+		select {
+		case <-g.stop:
+			return
+		default:
+		}
 		fatal, ready := g.session()
 		if fatal != "" {
 			g.setStatus(func(st *gatewayStatus) {
@@ -231,7 +252,11 @@ func (g *gatewayClient) run() {
 		wait := backoff(attempt)
 		attempt++
 		log.Printf("gateway: reconnecting in %s", wait.Round(time.Millisecond))
-		time.Sleep(wait)
+		select {
+		case <-g.stop:
+			return
+		case <-time.After(wait):
+		}
 	}
 }
 
@@ -256,6 +281,9 @@ func (g *gatewayClient) session() (string, bool) {
 		log.Printf("gateway: dial: %v", err)
 		return "", false
 	}
+	g.mu.Lock()
+	g.curWS = ws
+	g.mu.Unlock()
 	defer ws.close()
 
 	var (
