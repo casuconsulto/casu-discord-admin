@@ -99,7 +99,7 @@ type invoker struct {
 	userID    string
 	username  string
 	roleIDs   []string
-	surface   string // slash | thread
+	surface   string // slash | thread | channel
 	channelID string // thread id on thread surface
 	msgID     string // thread message id (token presentation cleanup)
 }
@@ -133,18 +133,19 @@ type controlCore struct {
 	cfg     controlConfig
 	started time.Time
 
-	mu          sync.Mutex
-	pending     map[string]*pendingConfirm // user|surface -> pending
-	rate        map[string][]time.Time
-	verbCool    map[string]time.Time // per-verb cooldowns (phase 5)
-	state       controlState
-	processing  map[string]bool // in-flight config-thread claims (gateway+poller dedupe)
-	gateway     *gatewayClient
-	lastCultAudit time.Time
-	sigFails    int
-	lastPoll    time.Time
-	lastAskPoll time.Time
-	askMu       sync.Mutex // serializes ask check+submit+record
+	mu               sync.Mutex
+	pending          map[string]*pendingConfirm // user|surface -> pending
+	rate             map[string][]time.Time
+	verbCool         map[string]time.Time // per-verb cooldowns (phase 5)
+	state            controlState
+	processing       map[string]bool // in-flight config-thread claims (gateway+poller dedupe)
+	gateway          *gatewayClient
+	lastCultAudit    time.Time
+	lastPublicDenial map[string]time.Time // any-channel denial audit throttle
+	sigFails         int
+	lastPoll         time.Time
+	lastAskPoll      time.Time
+	askMu            sync.Mutex // serializes ask check+submit+record
 
 	chatMu   sync.Mutex
 	sessions map[string]*tokenSession // memory-only token sessions (phase 3)
@@ -493,8 +494,8 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 	}
 	if strings.ToLower(toks[0]) == "decline" && len(toks) == 1 {
 		c.mu.Lock()
-		p, ok := c.pending[inv.userID+"|"+inv.surface]
-		delete(c.pending, inv.userID+"|"+inv.surface)
+		p, ok := c.pending[pendingKey(inv)]
+		delete(c.pending, pendingKey(inv))
 		c.mu.Unlock()
 		if ok && time.Now().Before(p.expires) {
 			c.audit(inv, "decline", "declined: "+redactTokenMaterial(p.summary), 200, true)
@@ -522,7 +523,7 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 				return execResult{reply: "not for you. config commands need a role at or above mine."}
 			}
 			c.mu.Lock()
-			delete(c.pending, inv.userID+"|"+inv.surface)
+			delete(c.pending, pendingKey(inv))
 			c.mu.Unlock()
 			reply, _ := c.runChat(ctx, inv, input)
 			return execResult{reply: reply}
@@ -556,10 +557,14 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 			return execResult{reply: "not for you. config commands need a role at or above mine."}
 		}
 	}
+	if inv.surface == "channel" && privateVerbs[verb.name] {
+		c.audit(inv, verb.name+":public-refused", auditInput, 403, false)
+		return execResult{reply: "`" + verb.name + "` is config-thread only. `/config` opens yours; nothing executed here."}
+	}
 	if (verb.destructive || dynamicConfirm(verb.name, rest)) && !confirmed {
 		summary := auditInput
 		c.mu.Lock()
-		c.pending[inv.userID+"|"+inv.surface] = &pendingConfirm{
+		c.pending[pendingKey(inv)] = &pendingConfirm{
 			command: input, summary: summary, expires: time.Now().Add(confirmWindow)}
 		c.mu.Unlock()
 		c.audit(inv, verb.name+":pending", auditInput, 200, true)
@@ -575,9 +580,9 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 	}
 	// a fresh non-confirm command cancels any pending one (thread rule:
 	// anything else cancels).
-	if inv.surface == "thread" {
+	if inv.surface == "thread" || inv.surface == "channel" {
 		c.mu.Lock()
-		delete(c.pending, inv.userID+"|"+inv.surface)
+		delete(c.pending, pendingKey(inv))
 		c.mu.Unlock()
 	}
 	reply, status := c.runVerb(ctx, inv, verb, rest, input)
@@ -587,7 +592,7 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 	// (slash button; thread uses the confirm keyword).
 	if verb.name == "chat" {
 		c.mu.Lock()
-		if p, ok := c.pending[inv.userID+"|"+inv.surface]; ok && len(p.commands) > 0 {
+		if p, ok := c.pending[pendingKey(inv)]; ok && len(p.commands) > 0 {
 			res.needsConfirm = true
 			res.confirmSummary = p.summary
 		}
@@ -597,7 +602,7 @@ func (c *controlCore) execute(ctx context.Context, inv invoker, input string, co
 }
 
 func (c *controlCore) resolveConfirm(ctx context.Context, inv invoker) execResult {
-	key := inv.userID + "|" + inv.surface
+	key := pendingKey(inv)
 	c.mu.Lock()
 	p, ok := c.pending[key]
 	if ok {

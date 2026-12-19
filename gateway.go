@@ -76,17 +76,17 @@ type gatewayEvent struct {
 type gatewayHandler func(ctx context.Context, ev gatewayEvent)
 
 type gatewayStatus struct {
-	Enabled     bool      `json:"enabled"`
-	Connected   bool      `json:"connected"`
-	Since       time.Time `json:"since,omitempty"`
-	EventsSeen  int64     `json:"events_seen"`
-	LastEvent   time.Time `json:"last_event,omitempty"`
-	LastType    string    `json:"last_event_type,omitempty"`
-	Reconnects  int64     `json:"reconnects"`
-	Dropped     int64     `json:"dropped_events"`
-	Fatal       string    `json:"fatal,omitempty"`
-	Intents     int       `json:"intents"`
-	Handlers    []string  `json:"handlers,omitempty"`
+	Enabled    bool      `json:"enabled"`
+	Connected  bool      `json:"connected"`
+	Since      time.Time `json:"since,omitempty"`
+	EventsSeen int64     `json:"events_seen"`
+	LastEvent  time.Time `json:"last_event,omitempty"`
+	LastType   string    `json:"last_event_type,omitempty"`
+	Reconnects int64     `json:"reconnects"`
+	Dropped    int64     `json:"dropped_events"`
+	Fatal      string    `json:"fatal,omitempty"`
+	Intents    int       `json:"intents"`
+	Handlers   []string  `json:"handlers,omitempty"`
 }
 
 type gatewayClient struct {
@@ -493,7 +493,10 @@ func (c *controlCore) onGatewayMessageCreate(ctx context.Context, ev gatewayEven
 	}
 	c.mu.Unlock()
 	if reg == nil {
-		return // not a config thread; normal traffic, no audit
+		// any-channel keyword commands (oz dec 19): bare valid
+		// grammar or @tacitus prefix; chatter stays silent.
+		c.processChannelMessage(ctx, m)
+		return
 	}
 	if _, err := c.processThreadMessage(ctx, uid, reg, m.threadMessage); err != nil {
 		log.Printf("gateway: config thread message %s: %v (poller will retry)", m.ID, err)

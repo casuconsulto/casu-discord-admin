@@ -733,7 +733,7 @@ func (c *controlCore) runChat(ctx context.Context, inv invoker, text string) (st
 		cmds[i] = strings.TrimSpace(cmd)
 	}
 	c.mu.Lock()
-	c.pending[inv.userID+"|"+inv.surface] = &pendingConfirm{
+	c.pending[pendingKey(inv)] = &pendingConfirm{
 		commands: cmds,
 		summary:  strings.Join(cmds, " ; "),
 		expires:  time.Now().Add(confirmWindow),

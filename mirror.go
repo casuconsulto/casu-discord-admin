@@ -337,7 +337,7 @@ func (c *controlCore) overflowReply(ctx context.Context, inv invoker,
 
 func helpText() string {
 	var b strings.Builder
-	b.WriteString("tacitus verbs (keyword in config thread, `/tacitus …` slash, `:verb` colon forms work too):\n")
+	b.WriteString("tacitus verbs (keyword in any channel — bare or `@tacitus <verb>`, `@tacitus` optional — config thread, `/tacitus …` slash, `:verb` colon forms work too; chat/ask/model/token stay config-thread only):\n")
 	for _, v := range verbTable {
 		where := ""
 		if opsGroup[v.name] {

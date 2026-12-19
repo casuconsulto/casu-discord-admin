@@ -423,8 +423,22 @@ by oz in the portal the same night (limited flags).
   instead of reconnect-looping.
 - **allowlist**: events outside casuconsulto.click never execute;
   cult-guild message events refused + audited (throttled 1/min so
-  an active channel can't flood the audit chain). non-config-thread
-  traffic in the allowlisted guild is ignored unaudited.
+  an active channel can't flood the audit chain).
+- **any-channel commands** (oz dec 19 2026, "i should be able to
+  run commands in any channel"; `channelcmd.go`): keyword verbs run
+  in any casuconsulto guild channel for gated users. trigger:
+  `@tacitus <verb> ...` explicit, or bare `<verb> ...` only when
+  the whole one-line message strictly parses as a valid command
+  (per-verb grammar shape) — chatter starting with a verb word
+  ("status of the build?") stays silent. non-gated users get
+  silence in public (no denial spam; audit throttled 1/min/user),
+  config thread keeps explicit denials. `chat`/`ask tacitus`/
+  `model`/`token`/`close` stay config-thread only, refused plainly
+  in public. destructive confirm is same-channel + same-user +
+  120s (pending key includes channel). replies post in-channel,
+  mentions never ping. dedupe: in-flight claim by channel+message
+  id held 5 min against resume replay; poller still config-thread
+  only.
 - **visibility**: `status` verb + `/healthz` report gateway
   connected/since/events/last-event/reconnects/fatal.
 
