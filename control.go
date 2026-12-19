@@ -106,6 +106,10 @@ type threadReg struct {
 	ThreadID string          `json:"thread_id"`
 	Cursor   string          `json:"cursor"`
 	Seen     map[string]bool `json:"seen,omitempty"`
+	// unix seconds of last empty-content diagnostic reply in this
+	// thread; rate-limits the diagnostic (audit still records every
+	// empty-content message).
+	LastEmptyDiag int64 `json:"last_empty_diag,omitempty"`
 }
 
 type controlState struct {
@@ -458,7 +462,10 @@ type execResult struct {
 // execute runs one keyword command. confirmed=true only via the
 // confirm flow. gate + rate + audit wrap every path.
 func (c *controlCore) execute(ctx context.Context, inv invoker, input string, confirmed bool) execResult {
-	input = normalizeMirrorInput(input)
+	// "@tacitus help" is the workaround while MESSAGE_CONTENT intent
+	// is off (mentions make content visible); strip the leading
+	// mention so the command parses clean.
+	input = normalizeMirrorInput(stripBotMention(input, c.cfg.appID))
 	// token material never reaches audit/logs/echoes; the raw input is
 	// used only to parse and (for the token verb) to verify.
 	auditInput := redactTokenMaterial(input)

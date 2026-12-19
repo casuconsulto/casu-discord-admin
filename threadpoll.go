@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const configThreadOpening = "keyword config. i check here every couple minutes, so replies lag a bit — that's normal, not broken. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged. `ask tacitus <text>` reaches tacitus-the-agent via bidipoqo — slow lane, labeled reply. `chat <text>` is the llm dialogue layer: it only proposes keyword commands, you `confirm` to execute; `chat on` routes freeform text here to it. oz-related dialogue is token-gated (`token casu_tok_...` in this thread only; i delete the message)."
+const configThreadOpening = "keyword config. i check here every couple minutes, so replies lag a bit — that's normal, not broken. mention me with the command (`@tacitus help`) — discord hides unmentioned message text from me until the Message Content Intent is enabled for the tacitus app. `help` for verbs. config commands need a role at or above mine, checked per command. everything here is audit-logged. `ask tacitus <text>` reaches tacitus-the-agent via bidipoqo — slow lane, labeled reply. `chat <text>` is the llm dialogue layer: it only proposes keyword commands, you `confirm` to execute; `chat on` routes freeform text here to it. oz-related dialogue is token-gated (`token casu_tok_...` in this thread only; i delete the message)."
 
 // openConfigThread creates or reopens (unarchives) the caller's thread.
 func (c *controlCore) openConfigThread(ctx context.Context, inv invoker) (string, bool, error) {
@@ -87,6 +87,82 @@ type threadMessage struct {
 	Member *struct {
 		Roles []string `json:"roles"`
 	} `json:"member"`
+	Attachments []struct {
+		ID string `json:"id"`
+	} `json:"attachments"`
+}
+
+// empty-content diagnostic (dec 19 2026): without the MESSAGE_CONTENT
+// privileged intent, discord rest redacts message content to "" for
+// everyone except mentions/dms/own messages — keyword commands were
+// silently marked seen with no reply and no audit. never again: an
+// empty-content human message gets a diagnostic reply (rate-limited
+// per thread so spam can't loop it) and an audit entry every time.
+const emptyContentDiagCooldown = 10 * time.Minute
+
+const emptyContentDiag = "i can't see that message's text. discord redacts message content for me unless you mention me, because the Message Content Intent is off for the tacitus app. workaround: `@tacitus help` (mention me, then the command). permanent fix: discord developer portal > tacitus app > Bot > Privileged Gateway Intents > Message Content Intent on. nothing executed."
+
+const attachmentOnlyDiag = "that message has no text i can read (attachment-only, or content redacted — see below). commands are text: `@tacitus help`. if you did send text, discord is redacting it because the Message Content Intent is off for the tacitus app; mentioning me makes it visible, or enable the intent in the developer portal (tacitus app > Bot > Privileged Gateway Intents). nothing executed."
+
+// stripBotMention removes a leading @tacitus mention (discord
+// <@id>/<@!id> form, or literal @tacitus) plus an optional : or ,
+// separator, repeatedly, so "@tacitus help" parses as "help".
+func stripBotMention(s, appID string) string {
+	s = strings.TrimSpace(s)
+	for {
+		rest := ""
+		switch {
+		case appID != "" && strings.HasPrefix(s, "<@"+appID+">"):
+			rest = s[len("<@"+appID+">"):]
+		case appID != "" && strings.HasPrefix(s, "<@!"+appID+">"):
+			rest = s[len("<@!"+appID+">"):]
+		case len(s) >= len("@tacitus") &&
+			strings.EqualFold(s[:len("@tacitus")], "@tacitus") &&
+			(len(s) == len("@tacitus") || s[len("@tacitus")] == ' ' ||
+				s[len("@tacitus")] == '\t' || s[len("@tacitus")] == ':' ||
+				s[len("@tacitus")] == ','):
+			rest = s[len("@tacitus"):]
+		default:
+			return s
+		}
+		rest = strings.TrimSpace(rest)
+		rest = strings.TrimPrefix(rest, ":")
+		rest = strings.TrimPrefix(rest, ",")
+		s = strings.TrimSpace(rest)
+	}
+}
+
+// handleEmptyContent audits an empty-content human message and, at
+// most once per cooldown window per thread, posts the diagnostic.
+func (c *controlCore) handleEmptyContent(ctx context.Context, uid string, reg *threadReg, m threadMessage, inv invoker) error {
+	now := time.Now()
+	c.mu.Lock()
+	last := int64(0)
+	if r := c.state.Threads[uid]; r != nil {
+		last = r.LastEmptyDiag
+	}
+	c.mu.Unlock()
+	if last != 0 && now.Unix()-last < int64(emptyContentDiagCooldown/time.Second) {
+		c.audit(inv, "empty-content", "message "+m.ID+" (diagnostic rate-limited)", 200, false)
+		return nil
+	}
+	diag := emptyContentDiag
+	if len(m.Attachments) > 0 {
+		diag = attachmentOnlyDiag
+	}
+	if _, _, err := c.svc.discord.do(ctx, "POST",
+		"/channels/"+reg.ThreadID+"/messages",
+		map[string]any{"content": diag}, ""); err != nil {
+		return err // cursor not advanced; retry next poll
+	}
+	c.mu.Lock()
+	if r := c.state.Threads[uid]; r != nil {
+		r.LastEmptyDiag = now.Unix()
+		c.saveStateLocked()
+	}
+	c.mu.Unlock()
+	c.audit(inv, "empty-content", "message "+m.ID, 200, false)
+	return nil
 }
 
 // pollThreadsOnce processes new messages in every registered thread.
@@ -141,6 +217,13 @@ func (c *controlCore) pollThreadsOnce(ctx context.Context) (int, error) {
 				// message payloads don't always carry member roles;
 				// fetch the member (single-member get).
 				inv.roleIDs = c.fetchMemberRoles(ctx, m.Author.ID)
+			}
+			if strings.TrimSpace(m.Content) == "" {
+				// content redacted (no MESSAGE_CONTENT intent) or
+				// attachment-only: diagnose + audit, never silent seen.
+				if err := c.handleEmptyContent(ctx, uid, reg, m, inv); err != nil {
+					return executed, err
+				}
 			}
 			for _, line := range strings.Split(m.Content, "\n") {
 				line = strings.TrimSpace(line)
