@@ -1,115 +1,122 @@
 # casu-discord-admin
 
-admin bot service for oz's discord servers — the hands behind
-casu-mcp's `/discord` endpoint. built dec 14 2026 so tacitus can run
-the casuconsulto.click server (channels, roles, moderation, structure) without
-oz clicking through server settings like it's 2019.
+a Discord admin bot service for oz's own Discord servers. it holds the
+bot token and exposes the server-administration actions — channels,
+roles, moderation, structure, messages — as tools that other parts of
+oz's setup can call, so server upkeep happens through an API instead of
+by clicking through Discord's server settings.
 
-separate discord application from the public gigglebitch bot (`mu`,
-`/glitch`): that one goes in other people's servers someday, this one
-only ever joins servers oz owns, and it carries **administrator**
-(permissions=8, oz's explicit call dec 14 2026). an admin token is full
-server control — it lives only in the box env file, mode 600, never in
-chat/git/logs. resetting it in the developer portal is the kill switch.
+it is a separate Discord application from the public-facing gigglebitch
+bot: this one only ever joins servers oz owns, and it carries Discord's
+administrator permission, which is full server control. the token lives
+only in a mode-600 env file on the server; resetting it in Discord's
+developer portal is the kill switch.
 
-## shape
+## what it does
 
-- go, stdlib only (zero go deps). admin ops are rest calls; since
-  dec 19 2026 a gateway websocket listener (`gateway.go`, hand-rolled
-  rfc6455 client) provides the extensible event surface oz asked for:
-  handlers register by event type, v1 is config-thread
-  MESSAGE_CREATE (instant replies; rest poller is fallback, 120s
-  healthy / CONTROL_POLL_SECS down). intents: guilds, members,
-  guild messages, reactions, message content — presence enabled in
-  portal, deliberately not subscribed. `GATEWAY=off` kill switch.
-  new handlers/intents are an oz ask. see CONTROL-SPEC.md.
-- loopback only (`127.0.0.1:8023`), hmac-signed requests from casu-mcp
-  (`timestamp.nonce.method.path.body`, 300s window, nonce replay cache).
-- `POST /v1/tools/{name}` + `GET /healthz`. tool list in SPEC.md.
-- append-only hash-chained audit log (jsonl): every mutating call,
-  including rejected ones; args hashed, never stored raw.
-- 141 tools: comprehensive discord admin surface (oz: "include all of
-  the actions that the bot might do") — guild/self edit, reactions,
-  bulk delete, webhooks (tokens stored service-side, redacted),
-  emojis/stickers, events, automod, dm, command registration, the lot.
-  destructive tools require `confirm=true` + non-empty `reason`,
-  enforced in the service. `apply_structure` is dry-run unless
-  confirmed, idempotent by name, and never deletes.
-- no signature tag on message sends: posts from the tacitus account
-  are tacitus's own voice as an agent (oz, dec 14 2026).
-- no guild delete, no ownership transfer; bots can't join group dms.
-- control surface (CONTROL-SPEC.md phase 1, dec 14 2026): keyword
-  config core behind `/tacitus` slash subcommands + `/config` private
-  thread (gateway-instant, poller fallback). `POST /interactions` is the one public
-  route (caddy `api.casuconsulto.click/discord/interactions`),
-  ed25519-verified, guild-allowlisted to casuconsulto.click,
-  role-gated same-or-higher + owner, destructive verbs confirm-gated,
-  audit-logged. hail/feed verbs drive casu-gitlog's loopback hmac
-  `/control` flags. needs `DISCORD_PUBLIC_KEY` (oz portal paste) to
-  answer real discord pings; 503 fail-closed until then.
-- ask lane (CONTROL-SPEC.md phase 2, dec 14 2026): `ask tacitus
-  <text>` / `/tacitus ask` escalates to tacitus-the-agent via
-  bidipoqo `/submit-machine` (dedicated machine bearer
-  `BIDIPOQO_SUBMIT_TOKEN`, copied from the bidipoqo env on the same
-  box by deploy.sh — never the ui passcode, no vm bridge needed).
-  origin `discord-control`, chain tightened to 3 turns/1800s, one
-  open ask per user, 2000-char cap. ack names the job id; a 30s
-  poller posts the reply headed `tacitus (agent, via bidipoqo):`
-  into the asker's config thread, surfaces needs-blocks in-thread
-  once, and posts failures labeled. healthz reports ask lane state.
-- dialogue layer (CONTROL-SPEC.md phase 3, dec 14 2026): `chat <text>`
-  / `/tacitus chat`, plus `chat on` freeform routing in the config
-  thread. parser-first; the llm (openai/gpt-oss-20b on groq by
-  default; `model` verb / `/tacitus model` swaps within the
-  configured endpoint's live catalog, pick persisted in state,
-  env `CHAT_API_BASE`/`CHAT_API_KEY`/`CHAT_MODEL` swaps provider)
-  only proposes
-  keyword commands, human `confirm` executes through the core.
-  grounded on the voice/conduct subset of the agent-onboarding packs
-  (fetched + ttl-cached from agent.casuconsulto.click). oz-related
-  dialogue is token-gated: `token casu_tok_...` in the private thread
-  only (bot deletes the message, memory-only session, hash-only
-  verification logs). healthz reports chat state.
+- **admin tools**: a large tool surface over Discord's REST API — guild
+  and bot-profile edits, channels/categories, roles, reactions, bulk
+  delete, webhooks (their tokens are stored service-side and redacted
+  from responses), emojis/stickers, scheduled events, automod, DMs,
+  slash-command registration, and more. the full list is in
+  [SPEC.md](SPEC.md), and `GET /healthz` reports the live tool names.
+- **safety gates, enforced in the service**: destructive tools require
+  `confirm=true` plus a non-empty `reason`. `apply_structure` (which
+  makes a server match a declarative layout file) is dry-run unless
+  confirmed, is idempotent by name, and never deletes. there is no
+  guild-delete and no ownership-transfer tool at all.
+- **audit log**: append-only, hash-chained JSONL. every mutating call is
+  recorded, including rejected ones; arguments are hashed, never stored
+  raw.
+- **control surface**: `/tacitus` slash subcommands and a private
+  `/config` thread inside Discord for keyword configuration, an "ask"
+  lane that escalates a question to tacitus (oz's AI agent) and posts
+  the reply back in-thread, and a chat layer where an LLM may only
+  *propose* keyword commands — a human confirms before anything runs.
+  see [CONTROL-SPEC.md](CONTROL-SPEC.md).
+- **event listening**: a gateway websocket listener (hand-rolled
+  RFC 6455 client, no dependencies) gives instant replies in the config
+  thread, with a REST poller as fallback. `GATEWAY=off` disables it.
 
-## run
+## how it works
+
+a single Go program, standard library only (zero Go dependencies). it
+binds to loopback only (`127.0.0.1:8023` by default) and is not directly
+reachable from the internet. its one caller is **casu-mcp**, the shared
+API/MCP server for oz's projects, which reaches it over loopback with
+HMAC-signed requests (timestamp + nonce + method + path + body, a
+300-second window, and a nonce replay cache). the one exception is
+`POST /interactions`, Discord's slash-command webhook, which is exposed
+through the reverse proxy and verified with Discord's ed25519 signature
+plus a guild allowlist and role checks.
 
 ```
-DISCORD_BOT_TOKEN=... DISCORD_ADMIN_HMAC_SECRET=... ./casu-discord-admin
+caller (casu-mcp) --HMAC-signed HTTP, loopback--> casu-discord-admin --REST--> Discord
+Discord           --signed interactions webhook-> casu-discord-admin
+Discord gateway   --websocket events------------> casu-discord-admin
 ```
 
-env: `DISCORD_ADMIN_ADDR` (loopback only, default `127.0.0.1:8023`),
-`DISCORD_ADMIN_AUDIT_LOG` (default `state/audit.jsonl`),
-`DISCORD_ADMIN_ALLOW_NO_TOKEN=1` for local dev against a fake.
-see `.env.example`, `casu-discord-admin.service`, `deploy.sh` (prep
-only — deploys go through the deployment driver, preview/dev default,
-prod flip is oz's).
+## structure
 
-## casuconsulto.click server
+```
+main.go                  entry point, http routes, healthz
+tools.go, tools_extra.go the admin tool implementations
+discord.go, gateway.go   Discord REST client + gateway websocket
+auth.go, audit.go        HMAC request signing, hash-chained audit log
+control.go, chat.go,
+  ask.go, interactions.go  slash commands, config thread, ask/chat lanes
+structure.go             declarative server-layout diff/apply
+config/casuconsulto-server.json  the casuconsulto.click server layout
+cmd/token-decrypt/       helper for the encrypted token handover
+tools/                   token-handover page, mirror/page sync scripts
+SPEC.md                  tool list and guardrails
+CONTROL-SPEC.md          control-surface design
+SETUP.md                 creating the Discord app and inviting the bot
+```
 
-`config/casuconsulto-server.json` is the declarative structure:
-start-here, gigglebitch (showcase/bot-commands/presets/support), the
-lab, making, hangout, and a mod-only back room; roles
-@everyone/admin/mod/artist/member/bot. diff it with
-`discord_structure_diff`, apply with `discord_apply_structure`
-confirm=true after oz approves the plan.
+## run / test
 
-public invite (permanent, lands in #welcome, created dec 14 2026 on
-oz's say-so; placed in the hub + gigglebitch footers, no announcement
-campaign): https://discord.gg/TFdzW63e84
+requires Go 1.23+. configuration is by environment variable; see
+`.env.example` for the full list. the two required ones are the bot
+token and the HMAC secret shared with casu-mcp:
 
-setup (the oz steps + what tacitus does after): SETUP.md.
-design + guardrails + the scoped-permissions alternative oz declined:
-SPEC.md.
+```
+DISCORD_BOT_TOKEN=...        # from the Discord developer portal
+DISCORD_ADMIN_HMAC_SECRET=... # shared with casu-mcp
+go run .
+```
 
-## tests
+optional: `DISCORD_ADMIN_ADDR` (loopback only, default
+`127.0.0.1:8023`), `DISCORD_ADMIN_AUDIT_LOG` (default
+`state/audit.jsonl`), plus the ask/chat lane settings in `.env.example`.
+`DISCORD_ADMIN_ALLOW_NO_TOKEN=1` starts it without a bot token for
+local poking at the tool surface. `casu-discord-admin.service` is the
+systemd unit used in production; `deploy.sh` only prepares the server —
+actual deploys go through the org's deployment driver.
+
+tests use a fake Discord via `httptest` (auth accept/reject/replay,
+audit chain, destructive-confirm gate, structure dry-run/apply, webhook
+token redaction, and more):
 
 ```
 go test ./...
 ```
 
-fake discord via httptest: auth accept/reject/replay, audit chain,
-429 retry, no-tag send path, destructive confirm gate, structure
-dry-run/apply/idempotency/orphans, guild/self edit image validation,
-endpoint-table tiers + call shapes, webhook token redaction/store,
-attachment multipart, token-decrypt roundtrip, and a check that every
-permission the structure grants is in the documented scoped set.
+## the casuconsulto.click server
+
+`config/casuconsulto-server.json` declaratively describes oz's public
+server (categories, channels, roles). diff it against the live server
+with the `discord_structure_diff` tool and apply with
+`discord_apply_structure` after reviewing the plan. public invite:
+https://discord.gg/TFdzW63e84
+
+## status / notes
+
+personal infrastructure for one person's servers, not a public bot
+framework. message sends carry no signature tag: posts from the bot
+account are tacitus's own voice as an agent.
+
+- [SETUP.md](SETUP.md) — creating the Discord application, inviting the
+  bot, handing over the token
+- [SPEC.md](SPEC.md) — design, guardrails, and the tool inventory
+- [docs/history.md](docs/history.md) — history moved out of this readme
